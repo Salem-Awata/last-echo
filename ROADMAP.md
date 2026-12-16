@@ -2,13 +2,17 @@
 
 ## Current state
 
-Stage M gameplay-core rebuild (S1-S7) COMPLETE as of ENTRY 40: collision/LOS core
-(S1), navigation (S2), enemy state machines + roster (S3), arena redesign (S4),
-THE ARCHITECT boss rebuild (S5), wave schedule + combat feedback (S6), performance/
-tests/docs (S7). Snapshots per stage: `main_backup_M.py`, `main_stage_M_S1.py` ...
-`main_stage_M_S6.py`. All ten test suites pass headless with real pygame-ce 2.5.8;
-pygbag 0.9.3 --build packs a clean main.py-only folder (server never started).
-Visible-window and browser checks remain owner-side (NOT RUN in this sandbox).
+Stage R resolution refactor COMPLETE as of ENTRY 43: the game runs on ONE central
+resolution setting — `LOGICAL_W, LOGICAL_H = 1280, 720` (1.5x letterboxed upscale to
+a 1920x1080 window; native 1920x1080 works by changing only that constant but is NOT
+the default because its frame time is 11.07 ms mean / 12.48 ms p95 vs 7.65/8.87 at
+1280x720). Layout scale S = W/960 (SY = H/640) drives the wider 16:9 arena, UI
+panels, fonts, sprites, caches and FX; gameplay distances stay in world units.
+Stage M gameplay-core rebuild (S1-S7) remains complete as of ENTRY 40. Snapshots:
+`main_backup_R.py`, `main_stage_R_1.py` ... `main_stage_R_4.py`. All eleven test
+suites (incl. new `test_r.py`) pass headless with real pygame-ce 2.5.8; pygbag
+0.9.3 --build packs a clean main.py-only folder (server never started). Real
+visible-window, browser and itch checks remain owner-side (NOT RUN in sandbox).
 
 ## Stage plan
 
