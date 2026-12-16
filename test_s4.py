@@ -32,7 +32,9 @@ class ArenaLayoutTests(unittest.TestCase):
             hazards = kinds.count("hazard")
             barrels = [ob for ob in g.obstacles if ob[0] == "destructible" and g.destructibles[ob]["explosive"]]
             walls = [ob for ob in g.obstacles if ob[0] == "wall"]
-            lane = [ob for ob in walls if 250 <= ob[1] <= 700 and 200 <= ob[2] <= 520]
+            lane = [ob for ob in walls
+                    if self.ns["arena_map_x"](250) <= ob[1] <= self.ns["arena_map_x"](700)
+                    and self.ns["arena_map_y"](200) <= ob[2] <= self.ns["arena_map_y"](520)]
             self.assertGreaterEqual(covers, 3, "wave %d needs 3+ cover" % wave)
             self.assertLessEqual(covers, 5)
             self.assertGreaterEqual(hazards, 1)
@@ -45,7 +47,7 @@ class ArenaLayoutTests(unittest.TestCase):
         g = self.build(1)
         for ob, info in g.destructibles.items():
             self.assertGreater(info["hp"], 0)
-            self.assertEqual(info["explosive"], ob[3] <= 24)
+            self.assertEqual(info["explosive"], ob[3] <= self.ns["BARREL_MAX_W"])
 
     def test_no_obstacle_on_player_spawn_or_arena_center(self):
         g = self.build(6)

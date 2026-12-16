@@ -20,9 +20,13 @@ class StageATestCase(unittest.TestCase):
 
 class TestAnchors(StageATestCase):
     def test_sprite_contract_constants(self):
-        self.assertEqual(NS["SPRITE_FOOT"], (72, 103))
-        self.assertEqual(NS["SPRITE_SIZE"], (144, 144))
-        self.assertEqual(NS["SHOULDER_DY"], 32)
+        # Stage R: SPRITE_* scale from the authored base by layout factor S.
+        s = NS["S"]
+        self.assertEqual(NS["BASE_SPRITE_FOOT"], (72, 103))
+        self.assertEqual(NS["BASE_SPRITE_SIZE"], (144, 144))
+        self.assertEqual(NS["SPRITE_SIZE"], (int(144 * s), int(144 * s)))
+        self.assertEqual(NS["SPRITE_FOOT"], (int(72 * s), int(103 * s)))
+        self.assertEqual(NS["SHOULDER_DY"], int(32 * s))
 
     def test_actor_sprite_caches_cover_all_kinds(self):
         caches = getattr(NS["Game"], "_SPRITE_CACHE", None) or getattr(NS, "_ACTOR_SPRITES", None)

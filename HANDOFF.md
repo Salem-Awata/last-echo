@@ -87,6 +87,18 @@ Packaging: run `python -m pygbag --build` from a clean folder containing only ma
   shop progression, nav rebuild <2 ms, melee token cap); pygbag 0.9.3 --build packs a
   clean main.py-only folder (server never started); perf re-measured; ROADMAP.md +
   HANDOFF.md refreshed. All 10 suites pass headless with real pygame-ce 2.5.8.
+- R1/R2 constants + art (ENTRY 41): central resolution block LOGICAL_W/H=1280x720
+  (S=W/960, SY=H/640, sx()/sy()); arena + sector layouts derived/re-mapped by proportion;
+  SPRITE_*/SHOULDER_DY/GUN_LEN scale from BASE_*; HUD/shop/title/pause/dead/settings/
+  crosshair/vignette/floor caches/glow/pool/shadow/fonts all scale with S. Root fix: boss
+  CHARGE border trigger now trapezoid-aware (clamp_arena displacement) instead of AX0+r.
+- R3 window + web (ENTRY 42): desktop opens 1920x1080 clamped to desktop, letterboxed;
+  pygbag canvas CSS 3:2 -> 16:9; viewport_for/logical_point_for are module-level and tested.
+- R4 tests/perf (ENTRY 43): new test_r.py (11 checks: both resolutions, mouse round trip,
+  anchors, connectivity, native run, UI text bounds). Native 1920x1080 profile 11.07/12.48 ms
+  vs 7.65/8.87 at 1280x720 -> default stays 1280x720. pygbag --build clean pack OK. All 11
+  suites pass headless. Owner hand-checks: window size/fullscreen, text size, aim accuracy,
+  arena looks, browser canvas fit.
 - Environment note: real pygame-ce 2.5.8 headless (SDL dummy) in this sandbox. Visible-window
-  runs, browser/pygbag checks and the owner's C:\Dev paths are NOT RUN / not reachable here;
-  the owner must copy main.py to C:\Dev\last_echo\ and C:\Dev\web\last_echo\ manually.
+  runs, browser/pygbag runtime checks and the owner's C:\Dev paths are NOT RUN / not reachable
+  here; the owner must copy main.py to C:\Dev\last_echo\ and C:\Dev\web\last_echo\ manually.

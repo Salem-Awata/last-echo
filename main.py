@@ -267,6 +267,21 @@ BUILT (2026-12-16)
   - test_s7.py added (4 checks: wave-20 boss 66%/33% thresholds with defensive segment + stagger reset, boss defeat progressing into the shop with kill accounting, NavGrid rebuild < 2 ms measured, melee attackers within 90 px stay at the 3+min(3,wave//6) token cap).
   - pygbag 0.9.3 --build packed a clean main.py-only folder (exit 0, build/web produced, server never started). 40-enemy heavy-FX profile across 3 runs: 6.36-6.58 ms mean / 6.85-8.32 ms p95 (S4 pre-S5: 6.32/6.72); nav rebuild and per-frame AI are inside the 3 ms/2 ms budgets, frame time is dominated by cached-surface blitting.
   - ROADMAP.md rewritten to the Stage M result (architecture, files, known issues); HANDOFF.md progress list closed out for S1-S7; MAP comment refreshed with exact section lines. All ten suites (21,16+1skip,12,13,6,11,4,7+1skip,13,6) pass headless with real pygame-ce 2.5.8; 5 s smoke clean; visible window, browser and itch embedding NOT RUN in this sandbox.
+--- ENTRY 41 : Stage R1/R2 - 16:9 layout at central resolution ----------------
+BUILT (2026-12-16)
+  - Central resolution block: LOGICAL_W/H = 1280x720 (S=W/960, SY=H/640, sx()/sy()), arena derived by proportion (AX 66..1213, AY 126..679) with sector layouts auto re-mapped via arena_map_x/y; SPRITE_* / SHOULDER_DY / GUN_LEN scale from new BASE_* constants.
+  - Scaled with S/SY: HUD panels/bars/weapon tiles/boss bar/banners, shop cards, title art/menu/badge, pause rects, death+name+leaderboard rows, settings panel rows/sliders/bindings, crosshair, vignette, lamp cones/streaks/bands, front rim, corner pillars, steam vents, glow/pool/shadow/font helpers; window min-size clamps scale too.
+  - Root fix: boss CHARGE border trigger now uses clamp_arena displacement (trapezoid-aware) instead of the flat AX0+r test that 16:9 broke. Tests updated deliberately: test_stage_a sprite contract (BASE_* scaled), test_s4 lane probe/barrel width in mapped coords. All 10 suites pass; 40-enemy heavy-FX profile at 1280x720: 7.65 ms mean / 8.87 ms p95 (960x640 pre-R: 6.36-6.58/6.85-8.32). Real 1920x1080 window, browser: NOT RUN in sandbox.
+--- ENTRY 42 : Stage R3 - window, mapping and web canvas ----------------------
+BUILT (2026-12-16)
+  - Desktop window now opens at 1920x1080 clamped to get_desktop_sizes (aspect kept, letterbox/RESIZABLE and F11 fullscreen unchanged); emscripten keeps the logical 1280x720 canvas.
+  - pygbag loader CSS moved from 3:2 (150vh/66.6667vw) to 16:9 (177.7778vh/56.25vw, aspect-ratio:16/9) including the fullscreen variant; fullscreen button untouched.
+  - viewport()/logical_point and relative-mouse rel scaling were already size-generic (verified by smoke frames); tools/patch_pygbag_loader.py is not part of this repo (NOT RUN here). Suites re-run OK.
+--- ENTRY 43 : Stage R4 - tests, native profile and docs ----------------------
+BUILT (2026-12-16)
+  - test_r.py (11 checks, real pygame-ce headless): UI screens + text-rect bounds at 1280x720 AND native 1920x1080, mouse mapping round trip at 5 window sizes, muzzle/foot anchor contract, all four arena layouts flood-fill connected at both clearance classes in both resolutions, native scripted run past wave 4.
+  - Native 1920x1080 (LOGICAL switched, then reverted): 11.07 ms mean / 12.48 ms p95 (40 enemies, heavy FX) vs 7.65 / 8.87 at 1280x720 -> default stays 1280x720 per the <8 ms rule. pygbag 0.9.3 --build packed a clean main.py-only folder (server never started). All 11 suites pass; real visible window and browser NOT RUN in this sandbox.
+  - viewport_for/logical_point_for moved to module level for testing; ROADMAP.md and HANDOFF.md updated to the Stage R state. Snapshots main_stage_R_1..R_4.
 ================================================================================
 ================================================================================
 """
@@ -296,22 +311,65 @@ import pygame
 
 # SECTION: CONFIG
 # ------------------------------------------------------------------ constants
-W, H = 960, 640
+# ---- Stage R resolution: ONE place to change the logical size.
+# Default 1280x720 (16:9), displayed at 1920x1080 (1.5x upscale). Native 1:1 mode:
+# change ONLY these constants to LOGICAL_W, LOGICAL_H = 1920, 1080.
+LOGICAL_W, LOGICAL_H = 1280, 720
+W, H = LOGICAL_W, LOGICAL_H
+S = W / 960.0    # layout scale: x positions, UI and sprite sizes (authored for 960 wide)
+SY = H / 640.0   # y layout scale (authored for 640 tall)
+
+
+def sx(v):
+    """Scale a size/offset authored for the 960-wide canvas to the logical width."""
+    return v * S
+
+
+def sy(v):
+    """Scale a size/offset authored for the 640-tall canvas to the logical height."""
+    return v * SY
+
 FPS = 60
 TAU = math.tau
 
 # Arena (ground plane). Trapezoid: narrower at the back (top) for a tilted look.
-AX0, AX1, AY0, AY1 = 50, 910, 112, 604
-INSET = 40
-WALL_H = 100
+# Arena trapezoid (ground plane), derived from the authored 960x640 proportions:
+# the playfield grows with the window while gameplay units keep their world sizes.
+AX0, AX1, AY0, AY1 = int(50 * S), int(910 * S), int(112 * SY), int(604 * SY)
+INSET = int(40 * S)
+WALL_H = int(100 * SY)
+ARENA_SX = (AX1 - AX0) / 860.0   # authored arena x span: 50..910
+ARENA_SY = (AY1 - AY0) / 492.0   # authored arena y span: 112..604
+BARREL_MAX_W = 24 * ARENA_SX     # authored barrel width threshold (crates are wider)
+
+
+def arena_map_x(x):
+    """Map an authored 960x640 arena x onto the current arena trapezoid."""
+    return AX0 + (x - 50) * ARENA_SX
+
+
+def arena_map_y(y):
+    """Map an authored 960x640 arena y onto the current arena trapezoid."""
+    return AY0 + (y - 112) * ARENA_SY
+
+
+def map_obstacle(ob):
+    """Re-center/re-space an authored sector-layout obstacle for the current arena."""
+    kind, x, y, w, h = ob
+    return (kind, arena_map_x(x), arena_map_y(y), w * ARENA_SX, h * ARENA_SY)
 
 # Actor sprite contract: every actor body is drawn with its feet at SPRITE_FOOT inside a
 # SPRITE_SIZE surface and blitted at (x - SPRITE_FOOT[0], y - SPRITE_FOOT[1]).
-SPRITE_SIZE = (144, 144)
-SPRITE_FOOT = (72, 103)
-SHOULDER_DY = 32      # shoulder height above the feet (matches the Warden body art)
-BULLET_Z = 18         # visual height of bullets above their ground-plane y
-GUN_LEN = {"pistol": 22, "scatter": 24, "beam": 26, "arc": 25, "railgun": 32}  # shoulder -> muzzle tip
+# Actor sprite contract (Stage R): sprites are authored at 144x144 with feet at (72,103),
+# then cached once at S scale so actors stay proportional to the larger arena.
+BASE_SPRITE_SIZE = (144, 144)
+BASE_SPRITE_FOOT = (72, 103)
+SPRITE_SIZE = (int(144 * S), int(144 * S))
+SPRITE_FOOT = (int(72 * S), int(103 * S))
+SHOULDER_DY = int(32 * S)   # shoulder height above the feet (matches the Warden body art)
+BULLET_Z = int(18 * S)      # visual height of bullets above their ground-plane y
+GUN_LEN = {"pistol": int(22 * S), "scatter": int(24 * S), "beam": int(26 * S),
+           "arc": int(25 * S), "railgun": int(32 * S)}  # shoulder -> muzzle tip
 
 MAX_ENEMIES = 40
 MAX_PARTICLES = 320
@@ -557,11 +615,12 @@ def glow_surf(color, radius):
 
 
 def draw_glow(surf, x, y, color, radius):
+    radius = int(radius * S)  # Stage R: glows scale with the layout
     surf.blit(glow_surf(color, radius), (int(x) - radius, int(y) - radius), special_flags=pygame.BLEND_ADD)
 
 
 def draw_shadow(surf, x, y, w, h, alpha=95):
-    w, h = max(2, int(w)), max(2, int(h))
+    w, h = max(2, int(w * S)), max(2, int(h * S))  # Stage R: shadows scale with the layout
     key = (w, h, alpha)
     s = _shadow_cache.get(key)
     if s is None:
@@ -572,6 +631,7 @@ def draw_shadow(surf, x, y, w, h, alpha=95):
 
 
 def get_font(size):
+    size = int(size * S)  # Stage R: all UI type scales with the layout
     f = _font_cache.get(size)
     if f is None:
         f = pygame.font.Font(None, size)
@@ -2465,14 +2525,15 @@ class Enemy:
                 hit = game.raycast(self.x, self.y, self.x + ca * (step + self.r), self.y + sa * (step + self.r),
                                    self.r, "move")
                 nxp, nyp = self.x + ca * step, self.y + sa * step
-                border = (nxp < AX0 + self.r or nxp > AX1 - self.r
-                          or nyp < AY0 + 4 + self.r or nyp > AY1 - 2 - self.r)
+                # Stage R: border is whatever clamp_arena would move (trapezoid-aware).
+                cxp, cyp = clamp_arena(nxp, nyp, self.r)
+                border = (cxp != nxp or cyp != nyp)
                 if hit is not None or border:
                     if hit is not None:
                         hx, hy = hit[1], hit[2]
                         game.wall_impact(hx, hy, hit[3], hit[4], hit[5], 0.0, (255, 150, 60))
                     else:
-                        hx, hy = clamp_arena(nxp, nyp, self.r)
+                        hx, hy = cxp, cyp
                     game.burst(self.x + ca * self.r, self.y + sa * self.r, 14, (255, 190, 90), 20, 300, 3, 460, True, 0.5)
                     game.shake = max(game.shake, 15)
                     game.sounds.play("smash")
@@ -2858,10 +2919,10 @@ def _anchor_actor_sprite(sprite):
     if not rects:
         return sprite
     bottom = max(rect.bottom for rect in rects) - 1
-    dy = SPRITE_FOOT[1] - 1 - bottom
+    dy = BASE_SPRITE_FOOT[1] - 1 - bottom
     if not dy:
         return sprite
-    aligned = pygame.Surface(SPRITE_SIZE, pygame.SRCALPHA)
+    aligned = pygame.Surface(BASE_SPRITE_SIZE, pygame.SRCALPHA)
     aligned.blit(sprite, (0, dy))
     return aligned
 
@@ -2877,25 +2938,35 @@ def build_actor_sprite_caches():
             for fi in range(3):
                 dummy=Enemy(kind,64,96,10);dummy.anim=fi*.58;dummy.phase=fi*.9;dummy.face=1
                 dummy.flash=0;dummy.hp=dummy.maxhp;dummy.state="walk"
-                base=pygame.Surface(SPRITE_SIZE,pygame.SRCALPHA)
-                ENEMY_DRAWERS[kind](base,dummy,SPRITE_FOOT[0],SPRITE_FOOT[1],fi*.22)
+                base=pygame.Surface(BASE_SPRITE_SIZE,pygame.SRCALPHA)
+                ENEMY_DRAWERS[kind](base,dummy,BASE_SPRITE_FOOT[0],BASE_SPRITE_FOOT[1],fi*.22)
                 base=_anchor_actor_sprite(base)
                 frames.append([base, pygame.transform.flip(base, True, False)])
             _enemy_sprite_cache[kind]=frames
         for fi in range(3):
-            dummy=Player();dummy._cache_build=True;dummy.x,dummy.y=SPRITE_FOOT;dummy.aim=0
+            dummy=Player();dummy._cache_build=True;dummy.x,dummy.y=BASE_SPRITE_FOOT;dummy.aim=0
             dummy.anim=fi*.8;dummy.moving=fi!=0
-            base=pygame.Surface(SPRITE_SIZE,pygame.SRCALPHA)
+            base=pygame.Surface(BASE_SPRITE_SIZE,pygame.SRCALPHA)
             dummy.draw(base,fi*.2)
             _warden_sprite_cache[(fi,0)]=base
             _warden_sprite_cache[(fi,1)]=pygame.transform.flip(base,True,False)
+        if S != 1.0:  # Stage R2: one scale pass over every cached actor sprite
+            for kind in _enemy_sprite_cache:
+                _enemy_sprite_cache[kind] = [
+                    [pygame.transform.smoothscale(f, SPRITE_SIZE) for f in pair]
+                    for pair in _enemy_sprite_cache[kind]]
+            for key in list(_warden_sprite_cache):
+                _warden_sprite_cache[key] = pygame.transform.smoothscale(
+                    _warden_sprite_cache[key], SPRITE_SIZE)
+        refl_h = SPRITE_FOOT[1] - int(56 * S)
         for key,base in list(_warden_sprite_cache.items()):
             ghost=base.copy()
             ghost.fill((0,130,170,0),special_flags=pygame.BLEND_RGB_ADD)
             _warden_ghost_cache[key]=ghost
-            refl=pygame.transform.flip(base.subsurface(pygame.Rect(0,SPRITE_FOOT[1]-56,SPRITE_SIZE[0],56)).copy(),False,True)
-            for i in range(56):
-                refl.fill((255,255,255,int(70*(1-i/56.0))),pygame.Rect(0,i,SPRITE_SIZE[0],1),pygame.BLEND_RGBA_MULT)
+            refl=pygame.transform.flip(base.subsurface(pygame.Rect(0,refl_h,SPRITE_SIZE[0],SPRITE_SIZE[1]-refl_h)).copy(),False,True)
+            steps = SPRITE_SIZE[1]-refl_h
+            for i in range(steps):
+                refl.fill((255,255,255,int(70*(1-i/steps))),pygame.Rect(0,i,SPRITE_SIZE[0],1),pygame.BLEND_RGBA_MULT)
             _warden_reflect_cache[key]=refl
     finally:
         random.setstate(state)
@@ -2921,7 +2992,8 @@ THEME_COLORS = ((40, 210, 245), (255, 65, 175), (255, 190, 65), (130, 255, 150))
 THEME_MATERIAL = {c: i for i, c in enumerate(THEME_COLORS)}   # 0 steel, 1 glass, 2 lava rock, 3 ice-tech
 WALL_BASE = ((12, 14, 34), (24, 10, 38), (32, 14, 10), (10, 28, 40))
 LAMPS = [(int(lerp(AX0 + INSET, AX1 - INSET, k)), AY0 - 14) for k in (.1, .3, .5, .7, .9)]
-STEAM_VENTS = ((250, 560), (710, 560), (480, 300))   # decor-only vent grilles (S4), emit capped steam
+STEAM_VENTS = ((arena_map_x(250), arena_map_y(560)), (arena_map_x(710), arena_map_y(560)),
+               (arena_map_x(480), arena_map_y(300)))   # decor-only vent grilles (S4/R1 mapped)
 BLOCK_MX, BLOCK_MB, BLOCK_SKEW = 10, 10, 7
 BUCKET_SCALES = (0.92, 0.97, 1.015, 1.06)   # higher on screen = smaller and darker
 BUCKET_DARK = (0.78, 0.88, 0.95, 1.0)
@@ -2978,6 +3050,7 @@ def pool_surf(color, rx, ry):
 
 
 def draw_pool(surf, x, y, color, rx, ry):
+    rx, ry = int(rx * S), int(ry * S)  # Stage R: light pools scale with the layout
     surf.blit(pool_surf(color, rx, ry), (int(x) - rx, int(y) - ry), special_flags=pygame.BLEND_ADD)
 
 
@@ -3203,45 +3276,45 @@ def build_floor(theme_index=0):
         pygame.draw.circle(s, shade(floor_base, .62), (int(sx_), int(sy_)), int(rr_))
         pygame.draw.circle(s, (18, 15, 24), (int(sx_), int(sy_)), int(rr_ * .6))
     for gx_, gy_ in STEAM_VENTS:
-        pygame.draw.rect(s, (30, 36, 56), (int(gx_) - 16, int(gy_) - 8, 32, 16), border_radius=3)
-        for gx2_ in range(-10, 11, 7):
-            pygame.draw.line(s, (14, 18, 30), (int(gx_) + gx2_, int(gy_) - 5), (int(gx_) + gx2_, int(gy_) + 5), 2)
+        pygame.draw.rect(s, (30, 36, 56), (int(gx_) - int(16 * S), int(gy_) - int(8 * S), int(32 * S), int(16 * S)), border_radius=3)
+        for gx2_ in range(-int(10 * S), int(10 * S) + 1, max(1, int(7 * S))):
+            pygame.draw.line(s, (14, 18, 30), (int(gx_) + gx2_, int(gy_) - int(5 * S)), (int(gx_) + gx2_, int(gy_) + int(5 * S)), 2)
 
     # --- lamp light cones, floor pools, neon reflection streaks (all additive, baked once)
-    cone = pygame.Surface((240, 170))
-    for yy in range(170):
-        k = yy / 170
-        half = int(10 + 105 * k)
-        pygame.draw.line(cone, shade(accent, .22 * (1 - k) ** 1.4), (120 - half, yy), (120 + half, yy))
-    streak = pygame.Surface((16, 70))
-    for yy in range(70):
-        pygame.draw.line(streak, shade(accent, .32 * (1 - yy / 70) ** 1.5), (4, yy), (11, yy))
-    band = pygame.Surface((wr - wl, 26))
-    for yy in range(26):
-        pygame.draw.line(band, shade(accent, .10 * (1 - yy / 26)), (0, yy), (wr - wl, yy))
+    cone = pygame.Surface((int(240 * S), int(170 * SY)))
+    for yy in range(cone.get_height()):
+        k = yy / cone.get_height()
+        half = int((10 + 105 * k) * S)
+        pygame.draw.line(cone, shade(accent, .22 * (1 - k) ** 1.4), (cone.get_width() // 2 - half, yy), (cone.get_width() // 2 + half, yy))
+    streak = pygame.Surface((int(16 * S), int(70 * SY)))
+    for yy in range(streak.get_height()):
+        pygame.draw.line(streak, shade(accent, .32 * (1 - yy / streak.get_height()) ** 1.5), (int(4 * S), yy), (int(11 * S), yy))
+    band = pygame.Surface((wr - wl, int(26 * SY)))
+    for yy in range(band.get_height()):
+        pygame.draw.line(band, shade(accent, .10 * (1 - yy / band.get_height())), (0, yy), (wr - wl, yy))
     s.blit(band, (wl, AY0 + 1), special_flags=pygame.BLEND_ADD)
     for lx, ly in LAMPS:
-        s.blit(cone, (lx - 120, ly + 4), special_flags=pygame.BLEND_ADD)
-        s.blit(pool_surf(shade(accent, .45), 150, 46), (lx - 150, AY0 + 22 - 46), special_flags=pygame.BLEND_ADD)
-        s.blit(streak, (lx - 8, AY0 + 2), special_flags=pygame.BLEND_ADD)
+        s.blit(cone, (lx - cone.get_width() // 2, ly + 4), special_flags=pygame.BLEND_ADD)
+        s.blit(pool_surf(shade(accent, .45), int(150 * S), int(46 * S)), (lx - int(150 * S), AY0 + int(22 * SY) - int(46 * S)), special_flags=pygame.BLEND_ADD)
+        s.blit(streak, (lx - int(8 * S), AY0 + 2), special_flags=pygame.BLEND_ADD)
 
     # --- thick front rim with lit top bevel, panels and segment lights
-    rim_top = AY1 - 4
-    pygame.draw.polygon(s, (7, 8, 22), [(AX0, rim_top), (AX1, rim_top), (AX1 + 16, H), (AX0 - 16, H)])
-    pygame.draw.line(s, shade(accent, .48), (AX0, rim_top), (AX1, rim_top), 6)
+    rim_top = AY1 - int(4 * SY)
+    pygame.draw.polygon(s, (7, 8, 22), [(AX0, rim_top), (AX1, rim_top), (AX1 + int(16 * S), H), (AX0 - int(16 * S), H)])
+    pygame.draw.line(s, shade(accent, .48), (AX0, rim_top), (AX1, rim_top), max(2, int(6 * S)))
     pygame.draw.line(s, shade((200, 225, 255), .7), (AX0, rim_top - 2), (AX1, rim_top - 2), 1)
-    pygame.draw.line(s, accent, (AX0, AY1 + 3), (AX1, AY1 + 3), 2)
-    for x in range(AX0 + 14, AX1 - 60, 92):
-        pygame.draw.polygon(s, (24, 23, 48), [(x, AY1 + 10), (x + 66, AY1 + 10), (x + 58, AY1 + 29), (x + 8, AY1 + 29)])
-        pygame.draw.line(s, shade(grid, .8), (x + 8, AY1 + 29), (x + 58, AY1 + 29), 1)
-        pygame.draw.circle(s, (110, 122, 160), (x + 6, AY1 + 14), 2)
-        pygame.draw.circle(s, (110, 122, 160), (x + 60, AY1 + 14), 2)
-        pygame.draw.rect(s, shade(accent, .85), (x + 29, AY1 + 17, 8, 4), border_radius=1)
-        draw_glow(s, x + 33, AY1 + 19, shade(accent, .38), 14)
+    pygame.draw.line(s, accent, (AX0, AY1 + int(3 * SY)), (AX1, AY1 + int(3 * SY)), 2)
+    for x in range(AX0 + int(14 * S), AX1 - int(60 * S), max(1, int(92 * S))):
+        pygame.draw.polygon(s, (24, 23, 48), [(x, AY1 + int(10 * SY)), (x + int(66 * S), AY1 + int(10 * SY)), (x + int(58 * S), AY1 + int(29 * SY)), (x + int(8 * S), AY1 + int(29 * SY))])
+        pygame.draw.line(s, shade(grid, .8), (x + int(8 * S), AY1 + int(29 * SY)), (x + int(58 * S), AY1 + int(29 * SY)), 1)
+        pygame.draw.circle(s, (110, 122, 160), (x + int(6 * S), AY1 + int(14 * SY)), 2)
+        pygame.draw.circle(s, (110, 122, 160), (x + int(60 * S), AY1 + int(14 * SY)), 2)
+        pygame.draw.rect(s, shade(accent, .85), (x + int(29 * S), AY1 + int(17 * SY), int(8 * S), int(4 * SY)), border_radius=1)
+        draw_glow(s, x + int(33 * S), AY1 + int(19 * SY), shade(accent, .38), 14)
 
     # --- corner pillars
-    _corner_pillar(s, wl - 14, AY0 + 6, WALL_H + 8, 22, wcol, accent)
-    _corner_pillar(s, wr + 14, AY0 + 6, WALL_H + 8, 22, wcol, accent)
+    _corner_pillar(s, wl - int(14 * S), AY0 + int(6 * SY), WALL_H + int(8 * SY), int(22 * S), wcol, accent)
+    _corner_pillar(s, wr + int(14 * S), AY0 + int(6 * SY), WALL_H + int(8 * SY), int(22 * S), wcol, accent)
     _corner_pillar(s, AX0 - 6, AY1 + 14, 70, 26, wcol, accent)
     _corner_pillar(s, AX1 + 6, AY1 + 14, 70, 26, wcol, accent)
     return s
@@ -3389,9 +3462,10 @@ def block_blit_pos(ob, surf):
 def build_vignette():
     s = pygame.Surface((W, H), pygame.SRCALPHA)
     n = 16
+    band = int(6 * S)
     for i in range(n):
         a = int(160 * (1 - i / n) ** 2)
-        pygame.draw.rect(s, (0, 0, 8, a), (i * 6, i * 6, W - i * 12, H - i * 12), 6)
+        pygame.draw.rect(s, (0, 0, 8, a), (i * band, i * band, W - i * 2 * band, H - i * 2 * band), band)
     return s
 
 
@@ -3704,8 +3778,8 @@ class Game:
         self.edge_flash_c = (255, 70, 90)
         self.edge_flash_t = 0.0
         self.hud_hp = self.hud_hp_trail = 1.0
-        self.title_rects = [pygame.Rect(W // 2 - 170, 320 + i * 48, 340, 42) for i in range(4)]
-        self.pause_rects = [pygame.Rect(W // 2 - 190, 226 + i * 54, 380, 44) for i in range(5)]
+        self.title_rects = [pygame.Rect(W // 2 - sx(170), sy(320) + i * sy(48), sx(340), sy(42)) for i in range(4)]
+        self.pause_rects = [pygame.Rect(W // 2 - sx(190), sy(226) + i * sy(54), sx(380), sy(44)) for i in range(5)]
         self.settings_open = False
         self.settings_origin = "title"
         self.settings_selected = 0
@@ -4191,19 +4265,19 @@ class Game:
 
     def draw_settings(self,scr):
         self.dim.set_alpha(205);scr.blit(self.dim,(0,0));self.dim.set_alpha(165)
-        panel=pygame.Rect(45,34,870,582)
+        panel=pygame.Rect(sx(45),sy(34),sx(870),sy(582))
         ui_panel(scr,panel,selected=True)
-        draw_text(scr,"SETTINGS",42,UI["text"],(W//2,58),"center")
-        draw_text(scr,"CONTROLS   DISPLAY   AUDIO   ACCESSIBILITY",15,UI["secondary"],(W//2,88),"center")
+        draw_text(scr,"SETTINGS",42,UI["text"],(W//2,sy(58)),"center")
+        draw_text(scr,"CONTROLS   DISPLAY   AUDIO   ACCESSIBILITY",15,UI["secondary"],(W//2,sy(88)),"center")
         slider_rows={0,1,4,6,7,11,12,13}
         for row,label in enumerate(self.SETTINGS_NAMES):
-            y=112+row*23
+            y=sy(112)+row*sy(23)
             selected=row==self.settings_selected
             col=UI["text"] if selected else UI["secondary"]
-            if selected: pygame.draw.rect(scr,UI["raised"],(70,y-10,820,23),border_radius=5)
-            draw_text(scr,label,18,col,(84,y),"midleft")
+            if selected: pygame.draw.rect(scr,UI["raised"],(sx(70),y-sy(10),sx(820),sy(23)),border_radius=5)
+            draw_text(scr,label,18,col,(sx(84),y),"midleft")
             if row in slider_rows:
-                low,high=552,800
+                low,high=sx(552),sx(800)
                 pygame.draw.rect(scr,UI["border"],(low,y-3,high-low,6),border_radius=3)
                 slider_key={0:"sensitivity",1:"aim_smoothing",4:"crosshair_size",6:"shake",7:"flash",11:"master_volume",12:"effects_volume",13:"music_volume"}[row]
                 val=self.settings[slider_key]
@@ -4211,21 +4285,21 @@ class Game:
                 lo,hi=limits[row];frac=(val-lo)/(hi-lo) if hi>lo else 0
                 pygame.draw.rect(scr,UI["cyan"],(low,y-3,int((high-low)*frac),6),border_radius=3)
                 pygame.draw.circle(scr,UI["text"],(int(low+(high-low)*frac),y),7)
-                draw_text(scr,self.setting_value(row),19,UI["cyan"],(845,y),"midright")
+                draw_text(scr,self.setting_value(row),19,UI["cyan"],(sx(845),y),"midright")
             elif row==18:
                 for i,(name,short) in enumerate(zip(self.BINDING_NAMES,self.BINDING_LABELS)):
-                    rect=pygame.Rect(326+i*82,y-10,77,21)
+                    rect=pygame.Rect(sx(326)+i*sx(82),y-sy(10),sx(77),sy(21))
                     active=self.rebinding_key==name
                     pygame.draw.rect(scr,UI["raised"] if active else UI["surface"],rect,border_radius=4)
                     pygame.draw.rect(scr,UI["amber"] if active else UI["border"],rect,1,border_radius=4)
                     key=self.settings["keybinds"][name]
                     draw_text(scr,("PRESS KEY" if active else short+":"+KEY_LABELS.get(key,pygame.key.name(key).upper())),13,UI["amber"] if active else UI["text"],rect.center,"center")
             else:
-                draw_text(scr,self.setting_value(row),18,UI["cyan"] if selected else UI["secondary"],(845,y),"midright")
+                draw_text(scr,self.setting_value(row),18,UI["cyan"] if selected else UI["secondary"],(sx(845),y),"midright")
         note=self.mouse_fallback_note if self.mouse_fallback_note else "Relative mode is attempted only while playing; fallback uses the normal absolute cursor."
-        draw_text(scr,note,14,UI["amber"] if self.mouse_fallback else UI["secondary"],(W//2,598),"center")
+        draw_text(scr,note,14,UI["amber"] if self.mouse_fallback else UI["secondary"],(W//2,sy(598)),"center")
         if self.rebinding_key:
-            draw_text(scr,"PRESS A KEY FOR "+self.rebinding_key.upper()+"  •  ESC CANCEL",17,UI["amber"],(W//2,573),"center")
+            draw_text(scr,"PRESS A KEY FOR "+self.rebinding_key.upper()+"  •  ESC CANCEL",17,UI["amber"],(W//2,sy(573)),"center")
 
     def submit_name(self):
         name = clean_name(self.name_buf) or "Warden"
@@ -4644,12 +4718,13 @@ class Game:
                 ("destructible", 300, 150, 34, 30), ("destructible", 370, 150, 34, 30),
                 ("destructible", 640, 200, 22, 22), ("destructible", 692, 200, 22, 22), ("destructible", 700, 560, 22, 22),
             ]
+        raw = [map_obstacle(ob) for ob in raw]  # Stage R1: re-center/re-space the authored layout
         keepouts = self._arena_keepouts()
         self.obstacles = [ob for ob in raw if self._obstacle_clear_of_keepouts(ob, keepouts)][:MAX_OBSTACLES]
         self.destructibles = {}
         for ob in self.obstacles:
             if ob[0] == "destructible":
-                barrel = ob[3] <= 24
+                barrel = ob[3] <= BARREL_MAX_W
                 self.destructibles[ob] = {"hp": 12.0 if barrel else 30.0, "explosive": barrel}
         self.block_surfaces = {ob: build_block_surface(ob, self.arena_theme) for ob in self.obstacles if ob[0] != "hazard"}
         self.nav_dirty = True
@@ -5570,7 +5645,7 @@ class Game:
                     cv.blit(surf, block_blit_pos(obj, surf))
                     if obj[0] == "destructible":
                         info = self.destructibles.get(obj)
-                        if info and info["hp"] < (12.0 if obj[3] <= 24 else 30.0):
+                        if info and info["hp"] < (12.0 if obj[3] <= BARREL_MAX_W else 30.0):
                             bx, by = block_blit_pos(obj, surf)
                             fx0, fy0 = bx + 6, by + surf.get_height() - 14
                             pygame.draw.line(cv, (25, 18, 12), (fx0, fy0), (fx0 + obj[3] * 0.4, fy0 - 14), 1)
@@ -5607,8 +5682,8 @@ class Game:
             return
         hp = self.hud_hp
         trail = max(self.hud_hp_trail, hp)
-        bw = 330
-        panel = pygame.Rect(W - bw - 22, 16, bw + 8, 46)
+        bw = sx(330)
+        panel = pygame.Rect(W - bw - sx(22), sy(16), bw + sx(8), sy(46))
         ui_panel(scr, panel)
         pygame.draw.rect(scr, UI["surface"], (panel.x + 8, panel.y + 12, bw - 8, 12), border_radius=6)
         pygame.draw.rect(scr, UI["danger"], (panel.x + 8, panel.y + 12, int((bw - 8) * clamp(trail, 0, 1)), 12), border_radius=6)
@@ -5622,26 +5697,26 @@ class Game:
         if p.shield > 0:
             ui_meter(scr, pygame.Rect(panel.x + 8, panel.y + 29, bw - 8, 7), p.shield / MAX_SHIELD, (120, 200, 255))
             draw_text(scr, "%d" % p.shield, 12, (120, 200, 255), (panel.x + 16, panel.y + 30), "midleft")
-        ui_panel(scr, pygame.Rect(18, 16, 168, 46))
-        draw_text(scr, "WAVE %d" % self.wave, 19, UI["cyan"], (32, 24), "midleft")
+        ui_panel(scr, pygame.Rect(sx(18), sy(16), sx(168), sy(46)))
+        draw_text(scr, "WAVE %d" % self.wave, 19, UI["cyan"], (sx(32), sy(24)), "midleft")
         rem = self.wave_total - self.kills
-        draw_text(scr, "LEFT %d" % rem if self.phase != "shop" else "SHOP", 15, UI["secondary"], (32, 44), "midleft")
+        draw_text(scr, "LEFT %d" % rem if self.phase != "shop" else "SHOP", 15, UI["secondary"], (sx(32), sy(44)), "midleft")
         prog = clamp(1 - (self.phase_t / 1.8 if self.phase == "intro" else (self.kills / max(1, self.wave_total))), 0, 1)
-        ui_meter(scr, pygame.Rect(120, 28, 56, 6), prog)
-        draw_text(scr, "SCORE %d" % self.score, 22, UI["text"], (200, 20), "midleft")
+        ui_meter(scr, pygame.Rect(sx(120), sy(28), sx(56), sy(6)), prog)
+        draw_text(scr, "SCORE %d" % self.score, 22, UI["text"], (sx(200), sy(20)), "midleft")
         draw_text(scr, "%s x%.1f" % ("STREAK" if self.streak > 1 else "MULT", self.mult), 16,
-                  GOLD if self.streak > 1 else UI["secondary"], (200, 44), "midleft")
-        bw2 = 128
-        bar = pygame.Rect(W // 2 - bw2 // 2, 16, bw2, 40)
+                  GOLD if self.streak > 1 else UI["secondary"], (sx(200), sy(44)), "midleft")
+        bw2 = sx(128)
+        bar = pygame.Rect(W // 2 - bw2 // 2, sy(16), bw2, sy(40))
         ui_panel(scr, bar)
         draw_text(scr, "COINS", 13, UI["secondary"], (bar.centerx, bar.y + 11), "center")
         draw_text(scr, "%d" % p.coins, 24, GOLD, (bar.centerx, bar.y + 27), "center")
-        cx = W // 2 - 150
+        cx = W // 2 - sx(150)
         for i, wid in enumerate(WEAPON_ORDER):
             if wid not in p.weapons:
                 continue
             lvl = p.weapons[wid]
-            r = pygame.Rect(cx + i * 62, 62, 54, 34)
+            r = pygame.Rect(cx + i * sx(62), sy(62), sx(54), sy(34))
             sel = p.weapon == wid
             ui_panel(scr, r, raised=sel, selected=sel)
             draw_text(scr, "%d" % (i + 1), 12, UI["secondary"] if not sel else UI["cyan"], (r.x + 6, r.y + 5), "topleft")
@@ -5650,24 +5725,22 @@ class Game:
             pygame.draw.rect(scr, UI["raised"], (r.x + 5, r.y + 25, 44, 5), border_radius=2)
             pygame.draw.rect(scr, WEAPONS[wid]["color"] if cool >= 1 else UI["border"], (r.x + 5, r.y + 25, int(44 * cool), 5), border_radius=2)
             draw_text(scr, "MK%d" % lvl, 12, GOLD if lvl >= WEAPON_MAX_LEVEL else UI["amber"], (r.right - 6, r.y + 5), "topright")
-        dx = 8
+        dx = sx(8)
         for label, ratio, col in (("DASH", p.dash_charges + (1 - p.dash_reload / DASH_CD if p.dash_charges < p.dash_max_charges else 0), (80, 230, 255)),
                                    ("RAIL", p.rail_charge / 1.35, (255, 160, 80))):
-            r = pygame.Rect(dx, H - 46, 92, 34)
+            r = pygame.Rect(dx, H - sy(46), sx(92), sy(34))
             ui_panel(scr, r)
             draw_text(scr, label, 14, UI["secondary"], (r.x + 8, r.y + 8), "topleft")
             pygame.draw.rect(scr, UI["raised"], (r.x + 8, r.y + 21, 76, 6), border_radius=3)
             pygame.draw.rect(scr, col, (r.x + 8, r.y + 21, int(76 * clamp(ratio, 0, 1)), 6), border_radius=3)
-            dx += 100
-        for i, (x, y, s, c, life, size) in enumerate(self.texts):
-            pass
+            dx += sx(100)
         if self.bonus_text:
-            draw_text(scr, self.bonus_text, 30, GOLD, (W // 2, 96), "center")
+            draw_text(scr, self.bonus_text, 30, GOLD, (W // 2, sy(96)), "center")
         b = self.boss_ref
         if b is not None and not b.dead and b.hp > 0 and self.state == PLAY:
             frac = clamp(b.hp / b.maxhp, 0.0, 1.0)
-            bw3 = 430
-            bar = pygame.Rect(W // 2 - bw3 // 2, 68, bw3, 18)
+            bw3 = sx(430)
+            bar = pygame.Rect(W // 2 - bw3 // 2, sy(68), bw3, sy(18))
             ui_panel(scr, bar)
             pygame.draw.rect(scr, UI["surface"], (bar.x + 2, bar.y + 2, bw3 - 4, 14), border_radius=7)
             bcol = (255, 170, 60) if b.boss_phase == 1 else ((255, 120, 40) if b.boss_phase == 2 else (255, 60, 60))
@@ -5683,12 +5756,12 @@ class Game:
                 draw_text(scr, "STAGGERED - BONUS DAMAGE", 14, UI["amber"], (W // 2, bar.bottom + 7), "center")
         if self.phase == "intro":
             k = clamp(self.phase_t / 1.8, 0, 1)
-            draw_text(scr, "WAVE %d" % self.wave, 64, mix(CYAN, (0, 0, 0), k), (W // 2, 120 + (1 - k) * -18), "center")
+            draw_text(scr, "WAVE %d" % self.wave, 64, mix(CYAN, (0, 0, 0), k), (W // 2, sy(120) + (1 - k) * sy(-18)), "center")
         if self.debug and self.debug_note:
             draw_text(scr, self.debug_note, 15, UI["amber"], (12, H - 50), "topleft")
         if self.boss_intro_t > 0.0:
             k = clamp(self.boss_intro_t / 2.5, 0.0, 1.0)
-            bh = int(46 * min(1.0, k * 2.2))
+            bh = int(sy(46) * min(1.0, k * 2.2))
             pygame.draw.rect(scr, (2, 3, 8), (0, 0, W, bh))
             pygame.draw.rect(scr, (2, 3, 8), (0, H - bh, W, bh))
             draw_text(scr, "THE ARCHITECT", 40, mix((0, 0, 0), (255, 170, 60), 1.0 - k * 0.6),
@@ -5698,87 +5771,87 @@ class Game:
         if self.arena_intro_t > 0 and self.state == PLAY:
             k = clamp(self.arena_intro_t / 2.4, 0, 1)
             names = ("SECTOR 01 - CORE", "SECTOR 02 - VENTS", "SECTOR 03 - FORGE", "SECTOR 04 - CRYO")
-            draw_text(scr, names[self.arena_index], 40, mix((0, 0, 0), UI["cyan"], k), (W // 2, 200), "center")
+            draw_text(scr, names[self.arena_index], 40, mix((0, 0, 0), UI["cyan"], k), (W // 2, sy(200)), "center")
         if self.boss_banner_t > 0.0 and self.boss_intro_t <= 0.0:
             k = clamp(self.boss_banner_t / 2.2, 0.0, 1.0)
             draw_text(scr, self.boss_banner, 32, mix((0, 0, 0), UI["amber"], min(1.0, k * 3.0)),
-                      (W // 2, 148), "center")
+                      (W // 2, sy(148)), "center")
 
     def draw_pause(self, scr):
         scr.blit(self.dim, (0, 0))
-        draw_text(scr, "PAUSED", 64, UI["text"], (W // 2, 120), "center")
+        draw_text(scr, "PAUSED", 64, UI["text"], (W // 2, sy(120)), "center")
         labels = ("RESUME", "SETTINGS", "QUIT TO TITLE")
         for i, (rect, label) in enumerate(zip(self.pause_rects, labels)):
             ui_button(scr, rect, label, i == self.pause_selected, primary=(i == 0), size=26)
-        draw_text(scr, "P RESUME   •   ARROWS/CLICK SELECT", 16, UI["secondary"], (W // 2, 540), "center")
+        draw_text(scr, "P RESUME   •   ARROWS/CLICK SELECT", 16, UI["secondary"], (W // 2, sy(540)), "center")
 
     def draw_shop(self, scr):
         scr.blit(self.dim, (0, 0))
-        draw_text(scr, "UPGRADES", 54, UI["cyan"], (W // 2, 46), "center")
-        draw_text(scr, "COINS %d" % self.player.coins, 26, GOLD, (W // 2, 96), "center")
-        cw, gap = 250, 22
+        draw_text(scr, "UPGRADES", 54, UI["cyan"], (W // 2, sy(46)), "center")
+        draw_text(scr, "COINS %d" % self.player.coins, 26, GOLD, (W // 2, sy(96)), "center")
+        cw, gap = sx(250), sx(22)
         total = 3 * cw + 2 * gap
         x0 = W // 2 - total // 2
         for i, card in enumerate(self.cards):
             name, desc, price = self.card_info(card)
-            r = pygame.Rect(x0 + i * (cw + gap), 160, cw, 330)
+            r = pygame.Rect(x0 + i * (cw + gap), sy(160), cw, sy(330))
             ok = self.player.coins >= price
             sel = self.shop_selected == i
             ui_panel(scr, r, raised=sel, selected=sel)
             pygame.draw.rect(scr, card["color"], (r.x, r.y, r.w, 4), border_radius=2)
-            draw_text(scr, name, 30, UI["text"], (r.centerx, r.y + 46), "center")
+            draw_text(scr, name, 30, UI["text"], (r.centerx, r.y + sy(46)), "center")
             for li, line in enumerate(desc.split("\n")):
-                draw_text(scr, line, 17, UI["secondary"], (r.centerx, r.y + 100 + li * 24), "center")
-            pygame.draw.rect(scr, UI["raised"], (r.x + 30, r.y + 220, r.w - 60, 50), border_radius=8)
-            pygame.draw.circle(scr, GOLD, (r.x + 58, r.y + 245), 9)
-            draw_text(scr, "%d" % price, 26, GOLD if ok else UI["danger"], (r.x + 76, r.y + 246), "midleft")
+                draw_text(scr, line, 17, UI["secondary"], (r.centerx, r.y + sy(100) + li * sy(24)), "center")
+            pygame.draw.rect(scr, UI["raised"], (r.x + sx(30), r.y + sy(220), r.w - sx(60), sy(50)), border_radius=8)
+            pygame.draw.circle(scr, GOLD, (r.x + sx(58), r.y + sy(245)), int(sy(9)))
+            draw_text(scr, "%d" % price, 26, GOLD if ok else UI["danger"], (r.x + sx(76), r.y + sy(246)), "midleft")
             draw_text(scr, "[%d]" % (i + 1), 20, UI["secondary"], (r.x + 14, r.y + 10), "topleft")
-        bw = 500
-        ui_meter(scr, pygame.Rect(W // 2 - bw // 2, 540, bw, 8), self.shop_t / SHOP_TIME)
+        bw = sx(500)
+        ui_meter(scr, pygame.Rect(W // 2 - bw // 2, sy(540), bw, sy(8)), self.shop_t / SHOP_TIME)
         draw_text(scr, "PRESS 1 / 2 / 3 TO BUY   •   NO CHOICE SKIPS   (%.1f)" % max(0, self.shop_t), 18, UI["secondary"],
-                  (W // 2, 575), "center")
+                  (W // 2, sy(575)), "center")
         if self.shop_msg_t > 0:
-            draw_text(scr, self.shop_msg, 30, UI["danger"], (W // 2, 512), "center")
+            draw_text(scr, self.shop_msg, 30, UI["danger"], (W // 2, sy(512)), "center")
 
     def draw_title(self, scr):
         scr.fill(UI["background"])
         t = self.t
         for i in range(9):
-            yy = 40 + i * 58
+            yy = sy(40) + i * sy(58)
             col = shade(UI["cyan"], 0.12 + 0.06 * math.sin(t * 1.7 + i * 0.55))
-            pygame.draw.line(scr, col, (30, yy), (W - 30, yy), 1)
+            pygame.draw.line(scr, col, (sx(30), yy), (W - sx(30), yy), 1)
         for i in range(18):
-            px = int((i * 61 + t * (18 + i % 4 * 4)) % W)
-            py = int(75 + (i * 83) % 455 + math.sin(t * 1.5 + i) * 7)
+            px = int((i * sx(61) + t * (18 + i % 4 * 4)) % W)
+            py = int(sy(75) + (i * 83) % sy(455) + math.sin(t * 1.5 + i) * sy(7))
             pygame.draw.circle(scr, shade(UI["cyan"], .28), (px, py), 1 + (i % 3 == 0))
-        scan_y = int((t * 75) % 410) + 60
-        pygame.draw.line(scr, shade(UI["cyan"], .36), (W // 2 - 255, scan_y), (W // 2 + 255, scan_y), 1)
-        draw_text(scr, "LAST ECHO", 120, UI["text"], (W // 2, 122), "center", False)
-        draw_text(scr, "SURVIVE THE SIGNAL. ONE LIFE.", 22, UI["secondary"], (W // 2, 204), "center")
-        menu_panel = pygame.Rect(W // 2 - 220, 270, 440, 242)
+        scan_y = int((t * sy(75)) % sy(410)) + sy(60)
+        pygame.draw.line(scr, shade(UI["cyan"], .36), (W // 2 - sx(255), scan_y), (W // 2 + sx(255), scan_y), 1)
+        draw_text(scr, "LAST ECHO", 120, UI["text"], (W // 2, sy(122)), "center", False)
+        draw_text(scr, "SURVIVE THE SIGNAL. ONE LIFE.", 22, UI["secondary"], (W // 2, sy(204)), "center")
+        menu_panel = pygame.Rect(W // 2 - sx(220), sy(270), sx(440), sy(242))
         ui_panel(scr, menu_panel, raised=True)
         labels = ("START RUN", "HOW TO PLAY", self.audio_button_label(), "SETTINGS")
         for i, (rect, label) in enumerate(zip(self.title_rects, labels)):
             ui_button(scr, rect, label, i == self.title_selected, primary=(i == 0), size=24)
         best = self.board.best()
-        badge = pygame.Rect(W // 2 - 180, 554, 360, 42)
+        badge = pygame.Rect(W // 2 - sx(180), sy(554), sx(360), sy(42))
         ui_panel(scr, badge)
         draw_text(scr, "LOCAL BEST  %d" % best, 23, UI["amber"], badge.center, "center")
         draw_text(scr, self.sounds.status(), 15,
                   UI["danger"] if self.sounds.status() == "AUDIO UNAVAILABLE" else UI["cyan"],
                   (W - 20, 22), "topright")
         draw_text(scr, "WASD MOVE   MOUSE AIM   HOLD CLICK FIRE   SPACE DASH   1–5 / Q WEAPONS", 16,
-                  UI["secondary"], (W // 2, 615), "center")
+                  UI["secondary"], (W // 2, sy(615)), "center")
         if self.show_howto:
-            panel = pygame.Rect(W // 2 - 280, 245, 560, 320)
+            panel = pygame.Rect(W // 2 - sx(280), sy(245), sx(560), sy(320))
             ui_panel(scr, panel, selected=True)
-            draw_text(scr, "FIELD GUIDE", 40, UI["cyan"], (W // 2, 282), "center")
+            draw_text(scr, "FIELD GUIDE", 40, UI["cyan"], (W // 2, sy(282)), "center")
             lines = ("Move with WASD; stay inside the arena.", "Aim with your mouse and hold left click to fire.",
                      "Space dashes through danger; time the invulnerability.", "Collect coins, then choose one of three upgrades.",
                      "Spitters fire, Bombers warn before they burst; Echo returns every fifth wave.")
             for i, line in enumerate(lines):
-                draw_text(scr, line, 20, UI["text"], (W // 2, 335 + i * 36), "center")
-            draw_text(scr, "CLICK or ESC TO CLOSE", 18, UI["amber"], (W // 2, 535), "center")
+                draw_text(scr, line, 20, UI["text"], (W // 2, sy(335) + i * sy(36)), "center")
+            draw_text(scr, "CLICK or ESC TO CLOSE", 18, UI["amber"], (W // 2, sy(535)), "center")
 
     def audio_button_label(self):
         status = self.sounds.status()
@@ -5789,24 +5862,24 @@ class Game:
 
     def draw_dead(self, scr):
         scr.blit(self.dim, (0, 0))
-        draw_text(scr, "SIGNAL LOST", 72, UI["danger"], (W // 2, 45), "center")
-        draw_text(scr, "SCORE %d" % self.score, 52, WHITE, (W // 2, 108), "center")
+        draw_text(scr, "SIGNAL LOST", 72, UI["danger"], (W // 2, sy(45)), "center")
+        draw_text(scr, "SCORE %d" % self.score, 52, WHITE, (W // 2, sy(108)), "center")
         draw_text(scr, "WAVE %d   KILLS %d   BEST STREAK %d" % (self.wave, self.kills, self.best_streak), 22,
-                  UI["text"], (W // 2, 151), "center")
+                  UI["text"], (W // 2, sy(151)), "center")
         draw_text(scr, "TIME %d:%02d     COINS %d" % (int(self.run_time) // 60, int(self.run_time) % 60, self.player.coins),
-                  20, UI["secondary"], (W // 2, 181), "center")
+                  20, UI["secondary"], (W // 2, sy(181)), "center")
         if self.dead_phase == "name":
-            draw_text(scr, "ENTER YOUR NAME", 34, UI["cyan"], (W // 2, 250), "center")
-            box = pygame.Rect(0, 0, 420, 62)
-            box.center = (W // 2, 320)
+            draw_text(scr, "ENTER YOUR NAME", 34, UI["cyan"], (W // 2, sy(250)), "center")
+            box = pygame.Rect(0, 0, sx(420), sy(62))
+            box.center = (W // 2, sy(320))
             ui_panel(scr, box, selected=True)
             cur = "_" if int(self.t * 2) % 2 == 0 else " "
             draw_text(scr, self.name_buf + cur, 44, UI["text"], (box.centerx, box.centery), "center")
             draw_text(scr, "%d / %d" % (len(self.name_buf), NAME_MAX), 16, UI["secondary"], (box.right - 10, box.bottom + 14), "topright")
-            draw_text(scr, "ENTER SUBMITS   •   ESC SKIPS", 20, UI["secondary"], (W // 2, 420), "center")
-            draw_text(scr, "YOUR NAME IS SAVED FOR NEXT RUN", 16, UI["cyan"], (W // 2, 470), "center")
+            draw_text(scr, "ENTER SUBMITS   •   ESC SKIPS", 20, UI["secondary"], (W // 2, sy(420)), "center")
+            draw_text(scr, "YOUR NAME IS SAVED FOR NEXT RUN", 16, UI["cyan"], (W // 2, sy(470)), "center")
             return
-        ui_panel(scr, pygame.Rect(W // 2 - 276, 210, 552, 366), selected=True)
+        ui_panel(scr, pygame.Rect(W // 2 - sx(276), sy(210), sx(552), sy(366)), selected=True)
         st = self.net.state
         if st == "ok":
             title, tc = "GLOBAL TOP 10", UI["cyan"]
@@ -5820,7 +5893,7 @@ class Game:
             title, tc = "OFFLINE - LOCAL TOP 10", UI["amber"]
         else:
             title, tc = "LOCAL TOP 10", CYAN
-        draw_text(scr, title, 32, tc, (W // 2, 220), "center")
+        draw_text(scr, title, 32, tc, (W // 2, sy(220)), "center")
         rows = self.net.rows if st in ("ok", "error", "local", "migration") else []
         rows = rows[:10] if st == "ok" else best_score_rows(rows, 10)
         mine = False
@@ -5831,23 +5904,23 @@ class Game:
             if is_me:
                 mine = True
             col = UI["amber"] if is_me else UI["text"]
-            yy = 252 + i * 25
-            draw_text(scr, "%2d." % (i + 1), 26, col, (W // 2 - 230, yy), "midleft")
-            draw_text(scr, nm, 26, col, (W // 2 - 190, yy), "midleft")
-            draw_text(scr, "%d" % sc, 26, col, (W // 2 + 90, yy), "midright")
-            draw_text(scr, "wave %d" % wv, 22, shade(col, 0.8), (W // 2 + 120, yy), "midleft")
+            yy = sy(252) + i * sy(25)
+            draw_text(scr, "%2d." % (i + 1), 26, col, (W // 2 - sx(230), yy), "midleft")
+            draw_text(scr, nm, 26, col, (W // 2 - sx(190), yy), "midleft")
+            draw_text(scr, "%d" % sc, 26, col, (W // 2 + sx(90), yy), "midright")
+            draw_text(scr, "wave %d" % wv, 22, shade(col, 0.8), (W // 2 + sx(120), yy), "midleft")
         rank_rows = self.net.rows if self.net.rows else [(nm, sc, wv) for sc, wv, nm in self.board.entries]
         rank_rows = best_score_rows(rank_rows, 10)
         rank = self.net.online_rank if st == "ok" else next((i + 1 for i, row in enumerate(rank_rows)
                      if row[0].casefold() == clean_name(self.last_name).casefold()), None)
         if rank is not None:
-            draw_text(scr, "YOU ARE #%d" % rank, 20, GOLD, (W // 2, 508), "center")
+            draw_text(scr, "YOU ARE #%d" % rank, 20, GOLD, (W // 2, sy(508)), "center")
         if self.net.note:
-            draw_text(scr, self.net.note, 16, UI["amber"], (W // 2, 540), "center")
+            draw_text(scr, self.net.note, 16, UI["amber"], (W // 2, sy(540)), "center")
         if st in ("error", "migration", "ok"):
-            draw_text(scr, "F5 = RETRY ONLINE LEADERBOARD", 14, UI["secondary"], (W // 2, 564), "center")
+            draw_text(scr, "F5 = RETRY ONLINE LEADERBOARD", 14, UI["secondary"], (W // 2, sy(564)), "center")
         if self.dead_t > 1.0 and int(self.t * 2) % 2 == 0:
-            draw_text(scr, "CLICK OR PRESS R TO RETRY", 24, UI["amber"], (W // 2, 600), "center")
+            draw_text(scr, "CLICK OR PRESS R TO RETRY", 24, UI["amber"], (W // 2, sy(600)), "center")
 
     def draw_crosshair(self, scr):
         if self.state == PLAY and self.relative_active:
@@ -5856,7 +5929,7 @@ class Game:
             mx, my = self.mouse_pos
         settings=self.settings
         col=CROSSHAIR_COLORS[settings["crosshair_color"]]
-        size=int(11*settings["crosshair_size"])
+        size=int(11*S*settings["crosshair_size"])
         style=settings["crosshair"]
         if style in (0,3):
             if style==3 and self.player.cool>0: col=(255,100,170)
@@ -5937,7 +6010,7 @@ def install_browser_viewport():
 (function(){
   if(document.getElementById('le-fullscreen')) return;
   const style=document.createElement('style');
-  style.textContent='html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#050610}body{display:flex;align-items:center;justify-content:center}#canvas{width:min(100vw,150vh)!important;height:min(66.6667vw,100vh)!important;aspect-ratio:3/2;object-fit:contain;position:relative!important}html:fullscreen,html:fullscreen body{width:100%;height:100%;background:#050610}html:fullscreen #canvas{width:min(100vw,150vh)!important;height:min(66.6667vw,100vh)!important}#le-fullscreen{position:fixed;right:12px;top:12px;z-index:2147483647;padding:8px 12px;color:#d9fbff;background:#10152c;border:1px solid #00eaff;border-radius:6px;font:14px sans-serif;cursor:pointer}#le-fullscreen:hover{background:#1a2244}';
+  style.textContent='html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#050610}body{display:flex;align-items:center;justify-content:center}#canvas{width:min(100vw,177.7778vh)!important;height:min(56.25vw,100vh)!important;aspect-ratio:16/9;object-fit:contain;position:relative!important}html:fullscreen,html:fullscreen body{width:100%;height:100%;background:#050610}html:fullscreen #canvas{width:min(100vw,177.7778vh)!important;height:min(56.25vw,100vh)!important}#le-fullscreen{position:fixed;right:12px;top:12px;z-index:2147483647;padding:8px 12px;color:#d9fbff;background:#10152c;border:1px solid #00eaff;border-radius:6px;font:14px sans-serif;cursor:pointer}#le-fullscreen:hover{background:#1a2244}';
   document.head.appendChild(style);
   const b=document.createElement('button');b.id='le-fullscreen';b.textContent='Fullscreen';document.body.appendChild(b);
   b.addEventListener('click',function(){
@@ -5953,10 +6026,34 @@ def install_browser_viewport():
         pass
 
 
+def viewport_for(dw, dh):
+    """Letterboxed 16:9 viewport of the logical canvas inside a dw x dh window."""
+    scale = min(dw / W, dh / H)
+    vw, vh = max(1, int(W * scale)), max(1, int(H * scale))
+    return scale, pygame.Rect((dw - vw) // 2, (dh - vh) // 2, vw, vh)
+
+
+def logical_point_for(dw, dh, pos):
+    scale, rect = viewport_for(dw, dh)
+    return (max(0, min(W - 1, int((pos[0] - rect.x) / scale))),
+            max(0, min(H - 1, int((pos[1] - rect.y) / scale))))
+
+
 async def main():
     init_browser_audio_diagnostics()
     pygame.init()
-    screen = pygame.display.set_mode((W, H), 0 if sys.platform == "emscripten" else pygame.RESIZABLE)
+    if sys.platform == "emscripten":
+        screen = pygame.display.set_mode((W, H), 0)
+    else:
+        # Stage R: default window 1920x1080, clamped down to the actual desktop.
+        try:
+            desk = pygame.display.get_desktop_sizes()[0]
+        except Exception:
+            desk = (1920, 1080)
+        win_w = min(1920, desk[0])
+        win_h = min(1080, desk[1])
+        k = min(win_w / W, win_h / H)
+        screen = pygame.display.set_mode((int(W * k), int(H * k)), pygame.RESIZABLE)
     pygame.display.set_caption("LAST ECHO")
     pygame.mouse.set_visible(False)
     game = Game(pygame.Surface((W, H)))
@@ -5989,15 +6086,10 @@ async def main():
     scaled_size = None
 
     def viewport():
-        dw, dh = screen.get_size()
-        scale = min(dw / W, dh / H)
-        vw, vh = max(1, int(W * scale)), max(1, int(H * scale))
-        return scale, pygame.Rect((dw - vw) // 2, (dh - vh) // 2, vw, vh)
+        return viewport_for(*screen.get_size())
 
     def logical_point(pos):
-        scale, rect = viewport()
-        return (max(0, min(W - 1, int((pos[0] - rect.x) / scale))),
-                max(0, min(H - 1, int((pos[1] - rect.y) / scale))))
+        return logical_point_for(*screen.get_size(), pos)
 
     try:
         while not game.quit:
@@ -6008,7 +6100,7 @@ async def main():
                     toggle_fullscreen()
                     continue
                 if ev.type == pygame.VIDEORESIZE and not fullscreen:
-                    windowed_size[:] = [max(480, ev.w), max(320, ev.h)]
+                    windowed_size[:] = [max(int(480 * S), ev.w), max(int(320 * SY), ev.h)]
                     screen = pygame.display.set_mode(tuple(windowed_size), pygame.RESIZABLE)
                     continue
                 if ev.type == pygame.MOUSEMOTION:
