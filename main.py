@@ -307,6 +307,13 @@ BUILT (2026-12-16)
   - Wave budgets fixed 6/8/12/15/12/20/24/28/20 for waves 1-9 (5 and 9 breathers), boss on 10, waves 11+ cycle +5; costs STALKER1 RANGER2 RAVAGER2 BRUTE4 PHANTOM3 (BOMBER2 SPLITTER2 SHIELDER4 MARKSMAN3); first waves per spec (brute 6, phantom 7, shielder 8); melee tokens already start at 3; brute charge telegraph 0.6 s >= 0.5 s rule.
   - Added [LE-TUNE] stdout telemetry (wave time, damage taken, death cause) on clear and death; clamp_arena top margin now radius-aware (fast crowds stay in bounds); test_s3 wall extended to span the arena (faster STALKER legitimately outflanked the old partial wall). All 13 suites pass; 40-enemy profile 7.52 ms mean / 8.62 p95; visible window and browser NOT RUN.
 ================================================================================
+
+--- ENTRY 48 : gameplay recovery — measured TTK, HP baseline, real-input tests -
+BUILT / FIXED (2026-12-16)
+  - Diagnosed wave-1 unwinnable with a faithful polled-input probe (the game reads get_pressed/get_mouse state, which headless tests never exercised): pistol vs one Stalker measured 16 shots fired, 10 hits (62%), 10.0 dmg/hit, 4.14 shots/s, 3.9 s TTK — no registration bug; the 7-13 s in-wave TTK was pure HP-vs-damage mismatch.
+  - Restored ordinary enemy HP to the main-branch baseline (crawler 14, brute 80, spitter 24, bomber 34, splitter 46, shielder 72, phantom 34, sniper 30, ravager 44); speeds/damages/costs keep the Step-5 table; weapons untouched; bosses unchanged (echo 420, architect 620).
+  - Added test_input.py (10 checks): drives polled keyboard/mouse through the real loop with no auto-kill and no healing — ENTER starts a run, best-play bot clears wave 1 < 45 s and survives, held fire produces bullets, WASD/diagonal/30-vs-60-FPS distance, real SPACE keydown dashes, invulnerable player never enters solids or leaves bounds in all 5 arenas, enemies path around a wall to the player, a still player in a swarm dies into DEAD. All 14 suites pass; 40-enemy profile 7.65 ms mean / 8.82 p95; post-fix bot clears waves 1-4 (12-26 s each) and dies to the wave-5 Echo boss. Visible window and browser NOT RUN.
+================================================================================
 ================================================================================
 """
 # MAP OF THIS FILE (current source line ranges)
@@ -735,28 +742,30 @@ WEAPON_ORDER = ("pistol", "scatter", "beam", "arc", "railgun")
 WEAPON_MAX_LEVEL = 3
 
 # ------------------------------------------------------------- data: monsters
-# Step 5 balance: HP/damage are percent of player max HP (100); speed is percent of
-# PLAYER_SPEED (235). Core five per the approved table; derived classes logged in ENTRY 47.
+# Recovery baseline: ordinary enemy HP restored to the pre-Step-5 (main) values after
+# measured TTK showed wave 1 unwinnable (probe: 16 shots, 10 hits x10 dmg = 3.9 s per
+# Stalker; 7-13 s per kill inside real waves). Speeds/damages/costs keep the Step-5 table;
+# bosses unchanged (echo 420 / architect 620). Weapon damage untouched.
 BAL_PLAYER_HP = 100.0
 BAL_PLAYER_SPEED = 235.0
 BAL_WAVE_BUDGETS = (6, 8, 12, 15, 12, 20, 24, 28, 20)  # waves 1-9; 5 and 9 are breathers; 10 is the boss
 ENEMY_DEFS = {
-    "crawler": dict(hp=100.0, speed=0.90 * BAL_PLAYER_SPEED, radius=11, hh=10, damage=10, points=10,
+    "crawler": dict(hp=14.0, speed=0.90 * BAL_PLAYER_SPEED, radius=11, hh=10, damage=10, points=10,
                     coins=1, extra_coin=0.25, heart=0.03, kb=1.0),
-    "brute": dict(hp=300.0, speed=0.55 * BAL_PLAYER_SPEED, radius=22, hh=30, damage=30, points=60,
+    "brute": dict(hp=80.0, speed=0.55 * BAL_PLAYER_SPEED, radius=22, hh=30, damage=30, points=60,
                   coins=4, extra_coin=0.0, heart=0.22, kb=0.22),
-    "spitter": dict(hp=70.0, speed=0.75 * BAL_PLAYER_SPEED, radius=13, hh=15, damage=0, points=25,
+    "spitter": dict(hp=24.0, speed=0.75 * BAL_PLAYER_SPEED, radius=13, hh=15, damage=0, points=25,
                     coins=2, extra_coin=0.12, heart=0.05, kb=0.8),
-    "bomber": dict(hp=50.0, speed=0.92 * BAL_PLAYER_SPEED, radius=16, hh=18, damage=0, points=35,
+    "bomber": dict(hp=34.0, speed=0.92 * BAL_PLAYER_SPEED, radius=16, hh=18, damage=0, points=35,
                    coins=2, extra_coin=0.15, heart=0.08, kb=0.65),
     "echo": dict(hp=420.0, speed=98.0, radius=27, hh=36, damage=18, points=500,
                  coins=8, extra_coin=0.0, heart=1.0, kb=0.15),
-    "splitter": dict(hp=60.0, speed=0.85 * BAL_PLAYER_SPEED, radius=16, hh=20, damage=10, points=32, coins=2, extra_coin=0.1, heart=0.05, kb=0.7),
-    "shielder": dict(hp=180.0, speed=0.65 * BAL_PLAYER_SPEED, radius=20, hh=28, damage=18, points=52, coins=3, extra_coin=0.1, heart=0.1, kb=0.4),
-    "phantom": dict(hp=80.0, speed=0.95 * BAL_PLAYER_SPEED, radius=14, hh=26, damage=15, points=48, coins=3, extra_coin=0.1, heart=0.07, kb=0.8),
-    "sniper": dict(hp=40.0, speed=0.60 * BAL_PLAYER_SPEED, radius=14, hh=23, damage=0, points=55, coins=3, extra_coin=0.1, heart=0.06, kb=0.7),
+    "splitter": dict(hp=46.0, speed=0.85 * BAL_PLAYER_SPEED, radius=16, hh=20, damage=10, points=32, coins=2, extra_coin=0.1, heart=0.05, kb=0.7),
+    "shielder": dict(hp=72.0, speed=0.65 * BAL_PLAYER_SPEED, radius=20, hh=28, damage=18, points=52, coins=3, extra_coin=0.1, heart=0.1, kb=0.4),
+    "phantom": dict(hp=34.0, speed=0.95 * BAL_PLAYER_SPEED, radius=14, hh=26, damage=15, points=48, coins=3, extra_coin=0.1, heart=0.07, kb=0.8),
+    "sniper": dict(hp=30.0, speed=0.60 * BAL_PLAYER_SPEED, radius=14, hh=23, damage=0, points=55, coins=3, extra_coin=0.1, heart=0.06, kb=0.7),
     "architect": dict(hp=620.0, speed=68.0, radius=30, hh=40, damage=18, points=900, coins=12, extra_coin=0.0, heart=1.0, kb=0.12),
-    "ravager": dict(hp=90.0, speed=1.05 * BAL_PLAYER_SPEED, radius=15, hh=18, damage=12, points=40, coins=2, extra_coin=0.12, heart=0.06, kb=0.6),
+    "ravager": dict(hp=44.0, speed=1.05 * BAL_PLAYER_SPEED, radius=15, hh=18, damage=12, points=40, coins=2, extra_coin=0.12, heart=0.06, kb=0.6),
 }
 
 # S3 shared enemy state enum (est), with per-kind detection ranges and display names.

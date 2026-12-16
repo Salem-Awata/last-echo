@@ -129,3 +129,17 @@ Packaging: run `python -m pygbag --build` from a clean folder containing only ma
 - Known balance risk (log honestly): with the percent table, trash HP rose ~7x
   (crawler 14 -> 100) while weapon damage is unchanged, so TTK is much longer; tune
   weapon damage after a playtest using the [LE-TUNE] wave times.
+
+## Gameplay recovery (2026-12-16, branch vibe/gameplay-recovery-73bcff)
+
+- Root cause of "tests pass, play is broken": the Step-5 percent table raised
+  trash HP ~7x with unchanged weapon damage; measured pistol-vs-Stalker TTK
+  3.9 s isolated, 7-13 s in waves; wave 1 killed a best-play bot in 17 s.
+  No hit-registration bug was found (dmg/hit exactly 10.0, 62% hit rate).
+- Ordinary enemy HP restored to the main-branch baseline; Step-5 speeds,
+  damages, costs, budgets and telegraphs retained; bosses unchanged.
+- test_input.py added: polled keyboard/mouse through the real loop, no
+  auto-kill, no healing; wave 1 must be clearable by a best-play bot.
+- Boss balance (separate, needs human playtest): echo 420 HP / architect 620 HP
+  are unchanged from main; a no-dodge bot cleared waves 1-4 (12-26 s each,
+  12-60 dmg taken on 3-4) and died to the wave-5 Echo.
