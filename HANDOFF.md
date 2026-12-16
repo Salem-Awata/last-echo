@@ -102,3 +102,30 @@ Packaging: run `python -m pygbag --build` from a clean folder containing only ma
 - Environment note: real pygame-ce 2.5.8 headless (SDL dummy) in this sandbox. Visible-window
   runs, browser/pygbag runtime checks and the owner's C:\Dev paths are NOT RUN / not reachable
   here; the owner must copy main.py to C:\Dev\last_echo\ and C:\Dev\web\last_echo\ manually.
+
+## Overhaul: audit, balance and visual rework (Steps 1-6, ENTRY 44-47, 2026-12-16)
+
+- Step 1 bugs/collision/controls: DONE (commit 0e2f0b3-era, test_step1.py 5 checks:
+  dash-barrage in-bounds at dt cap, 40-enemy crowd bounds, bullet tunnelling sweep,
+  Q cycles owned weapons, remapped dash). No open bugs found.
+- Step 2 AI: DONE (ENTRY 44). F3 AI overlay (grid dots, flow arrows, A* paths, state
+  labels, green/red sight lines); F9 debug-jump to wave-10 Architect; Ravager shared
+  flank claims (190-250 px ~90 deg, released on approach/stun); perf 10/30/60 enemies
+  4.21/5.17/6.88 ms mean.
+- Step 3 UI/UX: DONE (ENTRY 45). ui_button hover/pressed/selected states wired into
+  title + pause; HUD per spec (HP top-left, wave cluster beside it, coins top-right,
+  weapon tiles bottom-right). Screenshots audit/15..16 committed.
+- Step 4 map: DONE (ENTRY 46). Fifth red boss arena "THE FOUNDRY - ARCHITECT" on waves
+  10/20: open center, symmetric diagonal cover, twin pillars, destructible clusters,
+  no static hazards. Flood fill connected at both clearance classes. audit/17 screenshot.
+- Step 5 balance: DONE (ENTRY 47). Percent-of-player table (see BAL_* block in main.py);
+  wave budgets 6/8/12/15/12/20/24/28/20, boss on 10, 11+ cycles +5; costs STALKER1
+  RANGER2 RAVAGER2 BRUTE4 PHANTOM3; [LE-TUNE] stdout telemetry logs wave time, damage
+  taken and death cause; clamp_arena top margin radius-aware.
+- Step 6 verification: all 13 suites pass headless (real pygame-ce 2.5.8, SDL dummy);
+  40-enemy heavy-FX profile 7.45 ms mean / 8.65 ms p95 at 1280x720; pygbag --build packs
+  a clean main.py-only folder (no server started). Browser runtime, visible desktop
+  window and the owner's C:\Dev sync remain NOT RUN here.
+- Known balance risk (log honestly): with the percent table, trash HP rose ~7x
+  (crawler 14 -> 100) while weapon damage is unchanged, so TTK is much longer; tune
+  weapon damage after a playtest using the [LE-TUNE] wave times.

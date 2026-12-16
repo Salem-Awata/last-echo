@@ -84,3 +84,13 @@ performance passes, fake-3D arenas, sprite caches, release engineering.
 ## What to test by hand
 
 See HANDOFF.md.
+
+## Overhaul status (2026-12-16)
+
+Steps 1-5 of the audit/balance/visual overhaul are DONE and pushed to PR #1
+(branch vibe/stage-r-16x9-73bcff); Step 6 verification complete headless.
+Balance now lives in the BAL_* block above ENEMY_DEFS (percent-of-player table,
+BAL_WAVE_BUDGETS). Boss arena is index 4 (waves 10/20). Tuning telemetry:
+[LE-TUNE] lines on stdout per wave clear/death. Known risk: trash-mob TTK rose
+with the percent table while weapon damage is unchanged - retune weapons after
+a playtest. Browser runtime and visible-window checks remain owner-side.
