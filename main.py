@@ -314,6 +314,14 @@ BUILT / FIXED (2026-12-16)
   - Restored ordinary enemy HP to the main-branch baseline (crawler 14, brute 80, spitter 24, bomber 34, splitter 46, shielder 72, phantom 34, sniper 30, ravager 44); speeds/damages/costs keep the Step-5 table; weapons untouched; bosses unchanged (echo 420, architect 620).
   - Added test_input.py (10 checks): drives polled keyboard/mouse through the real loop with no auto-kill and no healing — ENTER starts a run, best-play bot clears wave 1 < 45 s and survives, held fire produces bullets, WASD/diagonal/30-vs-60-FPS distance, real SPACE keydown dashes, invulnerable player never enters solids or leaves bounds in all 5 arenas, enemies path around a wall to the player, a still player in a swarm dies into DEAD. All 14 suites pass; 40-enemy profile 7.65 ms mean / 8.82 p95; post-fix bot clears waves 1-4 (12-26 s each) and dies to the wave-5 Echo boss. Visible window and browser NOT RUN.
 ================================================================================
+
+--- ENTRY 49 : aim convergence, speed cap, mouse wheel -----------------------
+BUILT / FIXED (2026-12-16)
+  - Fixed projectile aim: bullets spawned at the muzzle but travelled along the shoulder->cursor angle, so shots visibly landed low (at the legs); they now spawn at the visible muzzle (ground projection, drawn BULLET_Z up) and travel muzzle->cursor, converging within 1 px at 300 px (was ~120 px low). Cursor closer than the muzzle falls back to the shoulder->cursor direction (never backwards through the player); wall-hug raycast still kills the shot at the surface.
+  - Speed cause: speed_mult(wave)=1+0.035/wave up to x1.9 stacked on Step-5 base speeds (0.85-1.05x player) pushed crawlers past 100% player speed by wave 3; added ENEMY_SPEED_CAP=0.75x player applied after wave+random multipliers for all non-boss kinds at spawn; telegraphed Brute charge (x3.4), Ravager burst (x2.1) and the yellow fast elite (x1.32) may still exceed it.
+  - Mouse wheel switches weapons in PLAY (not paused/settings/shop): up = previous, down = next, wrapping, one step per event; Q and number keys unchanged; single-weapon runs unaffected.
+  - test_input.py grown to 17 checks (wheel order/wrap/single-weapon, Q regression, aim convergence, close-cursor, wall-hug, 75% cap at wave 30). All 14 suites pass; profile 7.38 ms mean / 8.04 p95; bot clears waves 1-4 in 21/24/31/29 s; pygbag --build packs clean (no server). Visible window and browser NOT RUN.
+================================================================================
 ================================================================================
 """
 # MAP OF THIS FILE (current source line ranges)
@@ -744,11 +752,15 @@ WEAPON_MAX_LEVEL = 3
 # ------------------------------------------------------------- data: monsters
 # Recovery baseline: ordinary enemy HP restored to the pre-Step-5 (main) values after
 # measured TTK showed wave 1 unwinnable (probe: 16 shots, 10 hits x10 dmg = 3.9 s per
-# Stalker; 7-13 s per kill inside real waves). Speeds/damages/costs keep the Step-5 table;
-# bosses unchanged (echo 420 / architect 620). Weapon damage untouched.
+# Stalker; 7-13 s per kill inside real waves). Speeds/damages/costs keep the Step-5
+# table; bosses unchanged (echo 420 / architect 620). Weapon damage untouched.
 BAL_PLAYER_HP = 100.0
 BAL_PLAYER_SPEED = 235.0
 BAL_WAVE_BUDGETS = (6, 8, 12, 15, 12, 20, 24, 28, 20)  # waves 1-9; 5 and 9 are breathers; 10 is the boss
+# Ordinary pursuit speed is capped at ENEMY_SPEED_CAP (~75% of the player) AFTER the
+# wave multiplier (was 1+0.035/wave up to x1.9, pushing crawlers past 100% player speed
+# by wave 3). Telegraphed charges and the yellow "fast" elite may exceed the cap.
+ENEMY_SPEED_CAP = 0.75 * BAL_PLAYER_SPEED
 ENEMY_DEFS = {
     "crawler": dict(hp=14.0, speed=0.90 * BAL_PLAYER_SPEED, radius=11, hh=10, damage=10, points=10,
                     coins=1, extra_coin=0.25, heart=0.03, kb=1.0),
@@ -1920,7 +1932,10 @@ class Enemy:
         self.summon_count = 0
         self.maxhp = d["hp"] * hp_mult(wave)
         self.hp = self.maxhp
-        self.speed = d["speed"] * speed_mult(wave) * random.uniform(0.92, 1.08)
+        spd = d["speed"] * speed_mult(wave) * random.uniform(0.92, 1.08)
+        if kind not in ("echo", "architect"):
+            spd = min(spd, ENEMY_SPEED_CAP)
+        self.speed = spd
         self.r, self.hh = d["radius"], d["hh"]
         self.kx = self.ky = 0.0
         self.flash = 0.0
@@ -4152,6 +4167,16 @@ class Game:
                         owned = [wid for wid in WEAPON_ORDER if self.player.weapons.get(wid, 0)]
                         if owned:
                             self.player.weapon = owned[(owned.index(self.player.weapon) + 1) % len(owned)]
+        elif e.type == pygame.MOUSEWHEEL:
+            if (self.state == PLAY and not self.paused and not self.settings_open
+                    and self.phase != "shop"):
+                owned = [wid for wid in WEAPON_ORDER if self.player.weapons.get(wid, 0)]
+                if len(owned) > 1:
+                    if self.player.weapon not in owned:
+                        self.player.weapon = owned[0]
+                    step = -1 if e.y > 0 else 1  # wheel up = previous, down = next
+                    self.player.weapon = owned[(owned.index(self.player.weapon) + step) % len(owned)]
+                    self.sounds.play("ui_click")
         elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 1:
             pos = e.pos
             if self.state == TITLE:
@@ -4565,13 +4590,24 @@ class Game:
         else:
             pellets = w["pellets"] + (level - 1 if p.weapon == "scatter" else 0)
             L = GUN_LEN.get(p.weapon, 24)
+            gx, gy = p.x + math.cos(p.aim) * L, p.y + math.sin(p.aim) * L  # ground muzzle
+            sx, sy = gx, gy - BULLET_Z                                     # visible muzzle
+            cdx, cdy = self.mouse_pos[0] - (p.x), self.mouse_pos[1] - (p.y - SHOULDER_DY)
+            if math.hypot(cdx, cdy) < L - 2:
+                # cursor closer than the muzzle: travel along shoulder->cursor instead
+                # of backwards past the player
+                dx, dy = cdx, cdy
+            else:
+                dx, dy = self.mouse_pos[0] - sx, self.mouse_pos[1] - sy
+            if math.hypot(dx, dy) < 4:
+                dx, dy = math.cos(p.aim), math.sin(p.aim)
+            base_a = math.atan2(dy, dx)
             for _ in range(pellets):
                 if len(self.bullets) >= MAX_BULLETS:
                     break
-                a = p.aim + random.uniform(-w["spread"], w["spread"])
+                a = base_a + random.uniform(-w["spread"], w["spread"])
                 ca, sa = math.cos(a), math.sin(a)
-                bx = p.x + ca * L
-                by = p.y + sa * L  # ground plane; drawn BULLET_Z above this point
+                bx, by = gx, gy  # ground plane; drawn BULLET_Z above this point
                 hit = self.raycast(p.x, p.y, bx, by, 3.0, "shot")
                 if hit is not None:
                     self.wall_impact(hit[1], hit[2], hit[3], hit[4], hit[5], 0.0, w["color"])

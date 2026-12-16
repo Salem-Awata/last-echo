@@ -143,3 +143,15 @@ Packaging: run `python -m pygbag --build` from a clean folder containing only ma
 - Boss balance (separate, needs human playtest): echo 420 HP / architect 620 HP
   are unchanged from main; a no-dodge bot cleared waves 1-4 (12-26 s each,
   12-60 dmg taken on 3-4) and died to the wave-5 Echo.
+
+## Step 1 follow-up: aim, speed cap, wheel (2026-12-16, vibe/aim-speed-wheel-73bcff)
+
+- Aim: projectiles now spawn at the visible muzzle and travel to the cursor
+  (1 px convergence at 300 px; previously ~120 px low). Close-than-muzzle
+  cursor falls back to shoulder->cursor; wall-hug still blocks.
+- Speed: ordinary pursuit capped at 75% of player speed after the wave
+  multiplier (cause: speed_mult up to x1.9 on 0.85-1.05x bases). Charges,
+  Ravager bursts and the fast elite may exceed the cap by design.
+- Wheel: up=previous / down=next owned weapon, wraps, one notch per step.
+- Boss balance unchanged (echo 420 / architect 620); a no-dodge bot cleared
+  waves 1-4 in 21/24/31/29 s and died to the wave-5 Echo.

@@ -277,6 +277,127 @@ class NavigationTests(InputSimTestCase):
             self.assertFalse(game.solid_at(e.x, e.y, e.r * 0.5), "enemy ended inside a solid")
 
 
+class WeaponWheelTests(InputSimTestCase):
+    def make_fight(self, seed):
+        game = make_game(seed)
+        game.new_run()
+        game.state = PLAY
+        game.phase, game.phase_t = "fight", 9999.0
+        game.enemies = []
+        game.spawn_queue, game.spawn_timer = [], 9999.0
+        return game
+
+    def test_wheel_up_previous_down_next_with_wrap(self):
+        game = self.make_fight(51)
+        p = game.player
+        p.weapons["pistol"] = 1
+        p.weapons["beam"] = 1
+        p.weapons["railgun"] = 1
+        p.weapon = "pistol"
+        owned = [w for w in NS["WEAPON_ORDER"] if p.weapons.get(w, 0)]
+        self.assertEqual(owned, ["pistol", "beam", "railgun"])
+        pygame.event.post(pygame.event.Event(pygame.MOUSEWHEEL, x=0, y=-1))
+        self.frame(game, draw=False)
+        self.assertEqual(p.weapon, "beam", "wheel down = next owned weapon")
+        pygame.event.post(pygame.event.Event(pygame.MOUSEWHEEL, x=0, y=-1))
+        self.frame(game, draw=False)
+        self.assertEqual(p.weapon, "railgun")
+        pygame.event.post(pygame.event.Event(pygame.MOUSEWHEEL, x=0, y=-1))
+        self.frame(game, draw=False)
+        self.assertEqual(p.weapon, "pistol", "wheel down wraps around")
+        pygame.event.post(pygame.event.Event(pygame.MOUSEWHEEL, x=0, y=1))
+        self.frame(game, draw=False)
+        self.assertEqual(p.weapon, "railgun", "wheel up = previous owned weapon")
+
+    def test_wheel_ignores_unowned_and_single_weapon(self):
+        game = self.make_fight(53)
+        p = game.player
+        p.weapons = {"pistol": 1}
+        pygame.event.post(pygame.event.Event(pygame.MOUSEWHEEL, x=0, y=-1))
+        self.frame(game, draw=False)
+        self.assertEqual(p.weapon, "pistol", "single weapon must not cycle")
+
+    def test_q_key_still_cycles_weapons(self):
+        game = self.make_fight(55)
+        p = game.player
+        p.weapons["pistol"] = 1
+        p.weapons["scatter"] = 1
+        p.weapon = "pistol"
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_q, mod=0))
+        self.frame(game, draw=False)
+        self.assertEqual(p.weapon, "scatter", "Q must still cycle to the next weapon")
+
+
+class AimConvergenceTests(InputSimTestCase):
+    def test_bullet_passes_through_the_cursor(self):
+        game = make_game(61)
+        game.new_run()
+        game.state = PLAY
+        game.phase, game.phase_t = "fight", 9999.0
+        game.enemies = []
+        game.spawn_queue, game.spawn_timer = [], 9999.0
+        p = game.player
+        cx, cy = int(p.x + 300), int(p.y - 120)
+        game.mouse_pos = (cx, cy)
+        p.cool = 0.0
+        game.fire()
+        self.assertTrue(game.bullets, "pistol must fire")
+        b = game.bullets[0]
+        BZ = NS["BULLET_Z"]
+        t = (cx - b.x) / b.vx if b.vx else 0.0
+        self.assertGreater(t, 0.0, "bullet must travel toward the cursor")
+        screen_y = b.y + b.vy * t - BZ
+        self.assertAlmostEqual(screen_y, cy, delta=6.0,
+                               msg="bullet trajectory must converge on the cursor, not the legs")
+
+    def test_cursor_closer_than_muzzle_never_fires_backwards(self):
+        game = make_game(63)
+        game.new_run()
+        game.state = PLAY
+        game.phase, game.phase_t = "fight", 9999.0
+        game.enemies = []
+        game.spawn_queue, game.spawn_timer = [], 9999.0
+        p = game.player
+        game.mouse_pos = (int(p.x + 20), int(p.y - 40))
+        p.cool = 0.0
+        game.fire()
+        self.assertTrue(game.bullets, "close cursor must still fire")
+        b = game.bullets[0]
+        self.assertGreaterEqual(b.vx, 0.0, "shot must not travel backwards through the player")
+
+    def test_hugging_a_wall_fires_no_bullet_through_it(self):
+        game = make_game(65)
+        game.new_run()
+        game.state = PLAY
+        game.phase, game.phase_t = "fight", 9999.0
+        game.enemies = []
+        game.spawn_queue, game.spawn_timer = [], 9999.0
+        p = game.player
+        game.obstacles = [("wall", p.x + 30.0, 60.0, 22, 660)]
+        game.nav.dirty = True
+        p.aim = 0.0
+        game.mouse_pos = (int(p.x + 400), int(p.y))
+        p.cool = 0.0
+        game.fire()
+        self.assertEqual(len(game.bullets), 0, "wall-hugging shot must impact, not pass")
+
+
+class SpeedCapTests(InputSimTestCase):
+    def test_ordinary_enemies_capped_at_75_percent_player_speed(self):
+        cap = NS["ENEMY_SPEED_CAP"]
+        self.assertAlmostEqual(cap, 0.75 * NS["BAL_PLAYER_SPEED"], delta=0.5)
+        ordinary = [k for k in NS["ENEMY_DEFS"] if k not in ("echo", "architect")]
+        for kind in ordinary:
+            e = NS["Enemy"](kind, 400, 400, 30)  # late wave: multiplier would be x1.9
+            self.assertLessEqual(e.speed, cap + 0.6,
+                                 "%s pursuit speed must respect the 75%% cap" % kind)
+        e = NS["Enemy"]("crawler", 400, 400, 1)
+        self.assertLessEqual(e.speed, cap + 0.6, "crawlers are capped from wave 1")
+        for kind in ("echo", "architect"):
+            e = NS["Enemy"](kind, 400, 400, 1)
+            self.assertGreater(e.speed, 0, "bosses keep their own speeds")
+
+
 class DeathTests(InputSimTestCase):
     def test_standing_still_against_a_swarm_dies_into_the_dead_state(self):
         game = make_game(41)
