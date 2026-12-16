@@ -300,6 +300,13 @@ BUILT (2026-12-16)
   - Sector-4 chain restructured to elif index == 3 with the boss arena as the final else; flood fill confirms full connectivity at both nav clearance classes (1074/1074 S, 851/851 L); screenshot audit/17_step4_boss_arena.png committed.
   - All 13 suites pass; test_stage_bc and test_s4 theme-count expectations updated 4 -> 5 for the new arena. Visible desktop window and browser NOT RUN this entry.
 ================================================================================
+
+--- ENTRY 47 : Step 5 balance and tuning telemetry ---------------------------
+BUILT (2026-12-16)
+  - Rebalanced to the approved percent-of-player table (player 100 HP, PLAYER_SPEED 235): STALKER 100hp/90%/10dmg, RANGER 70/75%/12, RAVAGER 90/105%/12, BRUTE 300/55%/30, PHANTOM 80/95%/15; derived: SPLITTER 60/85%/10, BOMBER 50/92% (blast unchanged 26), SHIELDER 180/65%/18, MARKSMAN 40/60%/20 per shot; bosses unchanged.
+  - Wave budgets fixed 6/8/12/15/12/20/24/28/20 for waves 1-9 (5 and 9 breathers), boss on 10, waves 11+ cycle +5; costs STALKER1 RANGER2 RAVAGER2 BRUTE4 PHANTOM3 (BOMBER2 SPLITTER2 SHIELDER4 MARKSMAN3); first waves per spec (brute 6, phantom 7, shielder 8); melee tokens already start at 3; brute charge telegraph 0.6 s >= 0.5 s rule.
+  - Added [LE-TUNE] stdout telemetry (wave time, damage taken, death cause) on clear and death; clamp_arena top margin now radius-aware (fast crowds stay in bounds); test_s3 wall extended to span the arena (faster STALKER legitimately outflanked the old partial wall). All 13 suites pass; 40-enemy profile 7.52 ms mean / 8.62 p95; visible window and browser NOT RUN.
+================================================================================
 ================================================================================
 """
 # MAP OF THIS FILE (current source line ranges)
@@ -605,7 +612,9 @@ def segment_aabb(x0, y0, x1, y1, rx, ry, rw, rh):
 
 
 def clamp_arena(x, y, r):
-    y = clamp(y, AY0 + 4, AY1 - 2)
+    # callers pass a radius proxy (often r*0.5); keep the top margin at the full
+    # body radius minus 4 so fast crowds cannot sit on the arena's top edge
+    y = clamp(y, AY0 + max(4.0, 2.0 * r - 4.0), AY1 - 2)
     xl, xr = arena_x(y)
     return clamp(x, xl + r, xr - r), y
 
@@ -726,23 +735,28 @@ WEAPON_ORDER = ("pistol", "scatter", "beam", "arc", "railgun")
 WEAPON_MAX_LEVEL = 3
 
 # ------------------------------------------------------------- data: monsters
+# Step 5 balance: HP/damage are percent of player max HP (100); speed is percent of
+# PLAYER_SPEED (235). Core five per the approved table; derived classes logged in ENTRY 47.
+BAL_PLAYER_HP = 100.0
+BAL_PLAYER_SPEED = 235.0
+BAL_WAVE_BUDGETS = (6, 8, 12, 15, 12, 20, 24, 28, 20)  # waves 1-9; 5 and 9 are breathers; 10 is the boss
 ENEMY_DEFS = {
-    "crawler": dict(hp=14.0, speed=118.0, radius=11, hh=10, damage=8, points=10,
+    "crawler": dict(hp=100.0, speed=0.90 * BAL_PLAYER_SPEED, radius=11, hh=10, damage=10, points=10,
                     coins=1, extra_coin=0.25, heart=0.03, kb=1.0),
-    "brute": dict(hp=80.0, speed=56.0, radius=22, hh=30, damage=20, points=60,
+    "brute": dict(hp=300.0, speed=0.55 * BAL_PLAYER_SPEED, radius=22, hh=30, damage=30, points=60,
                   coins=4, extra_coin=0.0, heart=0.22, kb=0.22),
-    "spitter": dict(hp=24.0, speed=70.0, radius=13, hh=15, damage=0, points=25,
+    "spitter": dict(hp=70.0, speed=0.75 * BAL_PLAYER_SPEED, radius=13, hh=15, damage=0, points=25,
                     coins=2, extra_coin=0.12, heart=0.05, kb=0.8),
-    "bomber": dict(hp=34.0, speed=92.0, radius=16, hh=18, damage=0, points=35,
+    "bomber": dict(hp=50.0, speed=0.92 * BAL_PLAYER_SPEED, radius=16, hh=18, damage=0, points=35,
                    coins=2, extra_coin=0.15, heart=0.08, kb=0.65),
     "echo": dict(hp=420.0, speed=98.0, radius=27, hh=36, damage=18, points=500,
                  coins=8, extra_coin=0.0, heart=1.0, kb=0.15),
-    "splitter": dict(hp=46.0, speed=74.0, radius=16, hh=20, damage=11, points=32, coins=2, extra_coin=0.1, heart=0.05, kb=0.7),
-    "shielder": dict(hp=72.0, speed=58.0, radius=20, hh=28, damage=15, points=52, coins=3, extra_coin=0.1, heart=0.1, kb=0.4),
-    "phantom": dict(hp=34.0, speed=95.0, radius=14, hh=26, damage=22, points=48, coins=3, extra_coin=0.1, heart=0.07, kb=0.8),
-    "sniper": dict(hp=30.0, speed=44.0, radius=14, hh=23, damage=26, points=55, coins=3, extra_coin=0.1, heart=0.06, kb=0.7),
+    "splitter": dict(hp=60.0, speed=0.85 * BAL_PLAYER_SPEED, radius=16, hh=20, damage=10, points=32, coins=2, extra_coin=0.1, heart=0.05, kb=0.7),
+    "shielder": dict(hp=180.0, speed=0.65 * BAL_PLAYER_SPEED, radius=20, hh=28, damage=18, points=52, coins=3, extra_coin=0.1, heart=0.1, kb=0.4),
+    "phantom": dict(hp=80.0, speed=0.95 * BAL_PLAYER_SPEED, radius=14, hh=26, damage=15, points=48, coins=3, extra_coin=0.1, heart=0.07, kb=0.8),
+    "sniper": dict(hp=40.0, speed=0.60 * BAL_PLAYER_SPEED, radius=14, hh=23, damage=0, points=55, coins=3, extra_coin=0.1, heart=0.06, kb=0.7),
     "architect": dict(hp=620.0, speed=68.0, radius=30, hh=40, damage=18, points=900, coins=12, extra_coin=0.0, heart=1.0, kb=0.12),
-    "ravager": dict(hp=44.0, speed=96.0, radius=15, hh=18, damage=13, points=40, coins=2, extra_coin=0.12, heart=0.06, kb=0.6),
+    "ravager": dict(hp=90.0, speed=1.05 * BAL_PLAYER_SPEED, radius=15, hh=18, damage=12, points=40, coins=2, extra_coin=0.12, heart=0.06, kb=0.6),
 }
 
 # S3 shared enemy state enum (est), with per-kind detection ranges and display names.
@@ -2111,7 +2125,7 @@ class Enemy:
         self.shot_cd -= dt
         if (self.shot_cd <= 0 and dist < 560 and len(game.eshots) < MAX_BULLETS
                 and id(self) in game.ranged_tokens and los):
-            game.eshots.append(EnemyShot(self.x, self.y, nx * 245, ny * 245, 9 + game.wave * 0.25))
+            game.eshots.append(EnemyShot(self.x, self.y, nx * 245, ny * 245, 12.0))
             self.shot_cd = max(0.8, 1.8 - game.wave * 0.025)
         if not los:
             return nx, ny, sp
@@ -2225,7 +2239,7 @@ class Enemy:
                 self.cx = math.atan2(p.y - self.y, p.x - self.x)
                 self.cy = math.sin(self.cx)
             if self.st <= 0 and len(game.eshots) < MAX_BULLETS:
-                game.eshots.append(EnemyShot(self.x, self.y, math.cos(self.cx) * 650, math.sin(self.cx) * 650, 27))
+                game.eshots.append(EnemyShot(self.x, self.y, math.cos(self.cx) * 650, math.sin(self.cx) * 650, 20))
                 game.sounds.play("sniper_fire")
                 self.state, self.shot_cd = "walk", 2.4
             return wx, wy, sp
@@ -3943,10 +3957,16 @@ class Game:
         self.run_time = 0.0
         self.hud_hp = self.hud_hp_trail = 1.0
         self.wave_total = 0
+        self.wave_log = []
+        self.wave_t0 = 0.0
+        self.wave_dmg = 0.0
         self.build_arena()
 
     def new_run(self):
         self.director = Director()
+        self.wave_log = []
+        self.wave_t0 = self.t
+        self.wave_dmg = 0.0
         self.player.reset()
         self.history = []
         self.dead_phase = "name"
@@ -3961,7 +3981,12 @@ class Game:
         self.build_arena()
         self.boss_kind = "architect" if w % 10 == 0 else "echo" if w % 10 == 5 else None
         self.boss_wave = self.boss_kind is not None
-        self.wave_budget = 6 + w * 4  # S6: wave 1 has 10 points (10 crawlers), gentler open
+        # Step 5 budgets: fixed table for waves 1-9 (5/9 breathers), boss on 10, then a
+        # repeating cycle with +5 per cycle for waves 11+.
+        if w <= 9:
+            self.wave_budget = BAL_WAVE_BUDGETS[w - 1]
+        else:
+            self.wave_budget = BAL_WAVE_BUDGETS[(w - 11) % 9] + (w - 10) * 5
         self.plan_note = self.director.plan_note
         budget = self.wave_budget
         q = []
@@ -3969,20 +3994,22 @@ class Game:
             q.append(self.boss_kind)
             budget -= 12 if self.boss_kind == "echo" else 14
         # Wave 1-12 schedule (S6): each wave introduces or recombines a threat.
-        #  1 crawlers only (forgiving)   5 + RAVAGER melee combos     9 + PHANTOM blink flanks
-        #  2 + BRUTE tanks               6 + SPLITTER regeneration   11 + MARKSMAN LOS lanes
-        #  3 + RANGER ranged pressure    7 + SHIELDER (flank/Beam)   12 full recombination,
-        #  4 + BOMBER area denial        8 elite modifiers begin        all Director weights live
-        pool = [("crawler", 1, 1.8 if "gap" in self.plan_note else 1.0), ("brute", 4, 0.55 if w >= 2 else 0.0)]
+        # Step 5 schedule: 1 STALKERs (forgiving)  5 + BOMBER denial (breather 12)  9 breather 20
+        #  2 STALKER recombine     6 + BRUTE tanks + SPLITTER   10 ARCHITECT
+        #  3 + RANGER pressure     7 + PHANTOM blink flanks     11 + MARKSMAN LOS lanes
+        #  4 + RAVAGER flanks      8 + SHIELDER, elites begin   12 full recombination
+        # Step 5 costs/first waves: STALKER 1 @1, RANGER 2 @3, RAVAGER 2 @4, BRUTE 4 @6,
+        # PHANTOM 3 @7; derived: BOMBER 2 @5, SPLITTER 2 @6, SHIELDER 4 @8, MARKSMAN 3 @11.
+        pool = [("crawler", 1, 1.8 if "gap" in self.plan_note else 1.0), ("brute", 4, 0.55 if w >= 6 else 0.0)]
         if w >= 3:
-            pool.append(("spitter", 3, 0.9 if "camp" in self.plan_note else 0.45))
-        if w >= 4:
-            pool.append(("bomber", 3, 1.0 if "dash" in self.plan_note else 0.45))
-        if w >= 5: pool.append(("ravager",3,0.8 if "gap" in self.plan_note else 0.5))
-        if w >= 6: pool.append(("splitter",3,1.1 if "gap" in self.plan_note else 0.55))
-        if w >= 7: pool.append(("shielder",5,0.95 if "dash" in self.plan_note else 0.35))
-        if w >= 9: pool.append(("phantom",4,0.9 if "dash" in self.plan_note else 0.4))
-        if w >= 11: pool.append(("sniper",4,0.9 if "camp" in self.plan_note else 0.4))
+            pool.append(("spitter", 2, 0.9 if "camp" in self.plan_note else 0.45))
+        if w >= 5:
+            pool.append(("bomber", 2, 1.0 if "dash" in self.plan_note else 0.45))
+        if w >= 4: pool.append(("ravager",2,0.8 if "gap" in self.plan_note else 0.5))
+        if w >= 6: pool.append(("splitter",2,1.1 if "gap" in self.plan_note else 0.55))
+        if w >= 8: pool.append(("shielder",4,0.95 if "dash" in self.plan_note else 0.35))
+        if w >= 7: pool.append(("phantom",3,0.9 if "dash" in self.plan_note else 0.4))
+        if w >= 11: pool.append(("sniper",3,0.9 if "camp" in self.plan_note else 0.4))
         while budget > 0 and len(q) < MAX_ENEMIES:
             options = [(kind, cost, weight) for kind, cost, weight in pool if cost <= budget and weight > 0]
             if not options:
@@ -4569,6 +4596,7 @@ class Game:
             p.shield -= ab
             dmg -= ab
         p.hp -= dmg
+        self.wave_dmg += dmg
         self.sounds.play("hurt")
         p.inv = HIT_INV
         p.flash = 0.25
@@ -4587,6 +4615,13 @@ class Game:
             p.alive = False
             self.state = DEAD
             self.dead_t = 0.0
+            near, nd = None, 1e9
+            for e in self.enemies:
+                dd = (e.x - p.x) ** 2 + (e.y - p.y) ** 2
+                if dd < nd:
+                    near, nd = e, dd
+            cause = ENEMY_NAMES.get(near.kind, near.kind) + " hit" if near and nd < 260 ** 2 else "hazard/unknown"
+            self._telemetry("died", cause)
             self.burst(p.x, p.y, 20, CYAN, 50, 320, 4, 400, True, 0.9)
             self.shake = 16
             self.sounds.play("death")
@@ -5482,6 +5517,18 @@ class Game:
             del self.history[:len(self.history) - FPS * 12]
 
     # ---- wave flow / shop
+    def _telemetry(self, event, cause):
+        """Step 5 tuning log: time per wave, damage taken, death cause (stdout, guarded)."""
+        try:
+            wtime = self.t - self.wave_t0
+            row = (self.wave, event, round(wtime, 1), round(self.wave_dmg, 1), cause)
+            self.wave_log.append(row)
+            print("[LE-TUNE] wave=%d %s time=%.1fs dmg_taken=%.1f %s" % row, flush=True)
+            self.wave_t0 = self.t
+            self.wave_dmg = 0.0
+        except Exception:
+            pass
+
     def on_wave_clear(self):
         bonus = 100 * self.wave
         self.score += bonus
@@ -5490,6 +5537,7 @@ class Game:
         self.phase, self.phase_t = "clear", 3.0
         self.director.end_wave()
         self.eshots.clear()
+        self._telemetry("cleared", "")
         self.sounds.play("wave_clear")
         self.burst(self.player.x, self.player.y, 20, GOLD, 30, 260, 3, 300, True, 0.7)
 
