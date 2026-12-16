@@ -293,6 +293,13 @@ BUILT (2026-12-16)
   - HUD rearranged per spec: HP+shield top-left, wave/left/progress/score/streak cluster right of it, coins top-right, weapon tiles (owned only, no gaps) and DASH/RAIL cooldown tiles bottom-right; the arena center stays clear. Boss bar and banners unchanged.
   - test_r UI text-bounds pass at both resolutions; screenshots audit/15_step3_hud.png and 16_step3_title_hover.png. Small windows stay readable because the whole 1280x720 canvas letterbox-scales.
 ================================================================================
+
+--- ENTRY 46 : dedicated boss foundry arena (Step 4) -------------------------
+BUILT (2026-12-16)
+  - Added a fifth red "Architect's gate" arena (index 4) selected on waves 10/20: open center for the boss, symmetric low cover on all four diagonals, twin side pillars, destructible clusters, no static hazards (the boss brings its own denial zones); banner name THE FOUNDRY - ARCHITECT added.
+  - Sector-4 chain restructured to elif index == 3 with the boss arena as the final else; flood fill confirms full connectivity at both nav clearance classes (1074/1074 S, 851/851 L); screenshot audit/17_step4_boss_arena.png committed.
+  - All 13 suites pass; test_stage_bc and test_s4 theme-count expectations updated 4 -> 5 for the new arena. Visible desktop window and browser NOT RUN this entry.
+================================================================================
 ================================================================================
 """
 # MAP OF THIS FILE (current source line ranges)
@@ -3030,6 +3037,7 @@ ARENA_MATERIALS = (
     ((18, 5, 24), (34, 10, 42), (255, 65, 175), (130, 35, 115)), # magenta glass
     ((24, 10, 5), (42, 19, 8), (255, 190, 65), (145, 66, 20)),  # lava rock
     ((5, 17, 26), (9, 29, 42), (130, 255, 190), (35, 100, 145)),# ice-tech
+    ((22, 6, 8), (40, 14, 16), (255, 90, 70), (150, 40, 35)),   # boss foundry (red)
 )
 _block_surface_cache = {}
 _enemy_sprite_cache = {}
@@ -3041,7 +3049,7 @@ _COLORBLIND_CUES = False
 # ---- Stage C helpers: themes, lamps, depth buckets, cached light pools
 THEME_COLORS = ((40, 210, 245), (255, 65, 175), (255, 190, 65), (130, 255, 150))
 THEME_MATERIAL = {c: i for i, c in enumerate(THEME_COLORS)}   # 0 steel, 1 glass, 2 lava rock, 3 ice-tech
-WALL_BASE = ((12, 14, 34), (24, 10, 38), (32, 14, 10), (10, 28, 40))
+WALL_BASE = ((12, 14, 34), (24, 10, 38), (32, 14, 10), (10, 28, 40), (36, 12, 14))
 LAMPS = [(int(lerp(AX0 + INSET, AX1 - INSET, k)), AY0 - 14) for k in (.1, .3, .5, .7, .9)]
 STEAM_VENTS = ((arena_map_x(250), arena_map_y(560)), (arena_map_x(710), arena_map_y(560)),
                (arena_map_x(480), arena_map_y(300)))   # decor-only vent grilles (S4/R1 mapped)
@@ -3848,7 +3856,7 @@ class Game:
         self.mouse_fallback = False
         self.mouse_fallback_note = ""
         self.canvas = pygame.Surface((W, H))
-        self.floor_themes = [build_floor(i) for i in range(4)]
+        self.floor_themes = [build_floor(i) for i in range(5)]
         self.floor = self.floor_themes[0]
         self.block_surfaces = {}
         self.vignette = build_vignette()
@@ -4729,7 +4737,10 @@ class Game:
         return not any(self._circle_hits_obstacle(x, y, r, ob) for x, y, r in points)
 
     def build_arena(self):
-        index = min(3, max(0, (self.wave - 1) // 5))
+        if self.wave in (10, 20):
+            index = 4  # dedicated Architect arena
+        else:
+            index = min(3, max(0, (self.wave - 1) // 5))
         if index == self.arena_index and self.obstacles:
             return
         changed = self.arena_index >= 0 and index != self.arena_index
@@ -4737,7 +4748,7 @@ class Game:
             # Free the Warden under the old collision map before replacing it.
             self.recover_player()
         self.arena_index = index
-        themes = ((40, 210, 245), (255, 65, 175), (255, 190, 65), (130, 255, 150))
+        themes = ((40, 210, 245), (255, 65, 175), (255, 190, 65), (130, 255, 150), (255, 90, 70))
         self.arena_theme = themes[index]
         if hasattr(self, "floor_themes"):
             self.floor = self.floor_themes[index]
@@ -4774,7 +4785,7 @@ class Game:
                 ("destructible", 240, 520, 34, 30), ("destructible", 296, 520, 34, 30),
                 ("destructible", 770, 530, 22, 22), ("destructible", 822, 530, 22, 22),
             ]
-        else:
+        elif index == 3:
             # S4 sector 4 "Kill box": funnel walls, center pillar, twin hazards
             raw = [
                 ("wall", 350, 250, 22, 70), ("wall", 588, 250, 22, 70),
@@ -4783,6 +4794,18 @@ class Game:
                 ("cover", 150, 300, 90, 16), ("cover", 720, 300, 90, 16), ("cover", 190, 520, 90, 16), ("cover", 680, 520, 90, 16),
                 ("destructible", 300, 150, 34, 30), ("destructible", 370, 150, 34, 30),
                 ("destructible", 640, 200, 22, 22), ("destructible", 692, 200, 22, 22), ("destructible", 700, 560, 22, 22),
+            ]
+        else:
+            # index == 4 boss arena
+            # S4 boss arena "Architect's gate": open center for the boss, symmetric
+            # low cover on all four diagonals, no static hazards (the boss brings
+            # its own denial zones), wide lanes for LARGE clearance.
+            raw = [
+                ("cover", 300, 260, 90, 16), ("cover", 570, 260, 90, 16),
+                ("cover", 300, 460, 90, 16), ("cover", 570, 460, 90, 16),
+                ("pillar", 200, 360, 30, 0), ("pillar", 760, 360, 30, 0),
+                ("destructible", 250, 540, 34, 30), ("destructible", 300, 540, 34, 30),
+                ("destructible", 660, 540, 22, 22), ("destructible", 706, 540, 22, 22),
             ]
         raw = [map_obstacle(ob) for ob in raw]  # Stage R1: re-center/re-space the authored layout
         keepouts = self._arena_keepouts()
@@ -5840,7 +5863,8 @@ class Game:
     def draw_banners(self, scr):
         if self.arena_intro_t > 0 and self.state == PLAY:
             k = clamp(self.arena_intro_t / 2.4, 0, 1)
-            names = ("SECTOR 01 - CORE", "SECTOR 02 - VENTS", "SECTOR 03 - FORGE", "SECTOR 04 - CRYO")
+            names = ("SECTOR 01 - CORE", "SECTOR 02 - VENTS", "SECTOR 03 - FORGE", "SECTOR 04 - CRYO",
+                     "THE FOUNDRY - ARCHITECT")
             draw_text(scr, names[self.arena_index], 40, mix((0, 0, 0), UI["cyan"], k), (W // 2, sy(200)), "center")
         if self.boss_banner_t > 0.0 and self.boss_intro_t <= 0.0:
             k = clamp(self.boss_banner_t / 2.2, 0.0, 1.0)

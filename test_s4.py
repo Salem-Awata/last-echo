@@ -67,7 +67,7 @@ class ArenaLayoutTests(unittest.TestCase):
         g = self.g
         floors = getattr(g, "floor_themes", None)
         self.assertIsNotNone(floors)
-        self.assertEqual(len(floors), 4)
+        self.assertEqual(len(floors), 5)  # 4 sectors + boss foundry
         for f in floors:
             self.assertEqual(f.get_size(), (self.ns["W"], self.ns["H"]))
         rebuilt = self.ns["build_floor"](0)
