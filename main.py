@@ -282,6 +282,37 @@ BUILT (2026-12-16)
   - test_r.py (11 checks, real pygame-ce headless): UI screens + text-rect bounds at 1280x720 AND native 1920x1080, mouse mapping round trip at 5 window sizes, muzzle/foot anchor contract, all four arena layouts flood-fill connected at both clearance classes in both resolutions, native scripted run past wave 4.
   - Native 1920x1080 (LOGICAL switched, then reverted): 11.07 ms mean / 12.48 ms p95 (40 enemies, heavy FX) vs 7.65 / 8.87 at 1280x720 -> default stays 1280x720 per the <8 ms rule. pygbag 0.9.3 --build packed a clean main.py-only folder (server never started). All 11 suites pass; real visible window and browser NOT RUN in this sandbox.
   - viewport_for/logical_point_for moved to module level for testing; ROADMAP.md and HANDOFF.md updated to the Stage R state. Snapshots main_stage_R_1..R_4.
+--- ENTRY 44 : Overhaul Step 1-2 - probes, AI debug tooling, Ravager flanks ---
+BUILT (2026-12-16)
+  - Step 1: full 11-suite regression green; new test_step1.py (5 checks): 120-dash barrage stays inside arena/solids at dt cap, 40-enemy crowd never squeezed out of bounds over 900 frames, no bullet tunneling through any wall type from random angles, Q cycles only owned weapons, remapped dash key fires. No bugs found.
+  - Step 2: F3 AI overlay (walkable grid dots, flow-field arrows, A* path polylines, per-enemy state labels, green/red player sight lines); F9 jumps to the wave-10 Architect fight; Ravagers now claim shared flank cells (~90 deg, 190-250 px, hysteresis 0.6 s, released under 200 px or on stun) so packs spread instead of queueing; test_step2.py (4 checks) all pass.
+  - Perf sweep (update+draw, headless, wave-8 arena): 10 enemies 4.21/4.84 ms, 30 enemies 5.17/5.57 ms, 60 enemies 6.88/8.70 ms mean/p95 - inside the 60 FPS budget. All 13 suites pass. Browser measurement NOT RUN here.
+--- ENTRY 45 : Overhaul Step 3 - button states and HUD layout ------------------
+BUILT (2026-12-16)
+  - ui_button now takes hover/pressed: hover lifts fill+border and brightens the label, pressed darkens and nudges the label 2 px; keyboard focus stays the selected state. Wired into title and pause menus (hover suppressed while the field guide is open).
+  - HUD rearranged per spec: HP+shield top-left, wave/left/progress/score/streak cluster right of it, coins top-right, weapon tiles (owned only, no gaps) and DASH/RAIL cooldown tiles bottom-right; the arena center stays clear. Boss bar and banners unchanged.
+  - test_r UI text-bounds pass at both resolutions; screenshots audit/15_step3_hud.png and 16_step3_title_hover.png. Small windows stay readable because the whole 1280x720 canvas letterbox-scales.
+================================================================================
+
+--- ENTRY 46 : dedicated boss foundry arena (Step 4) -------------------------
+BUILT (2026-12-16)
+  - Added a fifth red "Architect's gate" arena (index 4) selected on waves 10/20: open center for the boss, symmetric low cover on all four diagonals, twin side pillars, destructible clusters, no static hazards (the boss brings its own denial zones); banner name THE FOUNDRY - ARCHITECT added.
+  - Sector-4 chain restructured to elif index == 3 with the boss arena as the final else; flood fill confirms full connectivity at both nav clearance classes (1074/1074 S, 851/851 L); screenshot audit/17_step4_boss_arena.png committed.
+  - All 13 suites pass; test_stage_bc and test_s4 theme-count expectations updated 4 -> 5 for the new arena. Visible desktop window and browser NOT RUN this entry.
+================================================================================
+
+--- ENTRY 47 : Step 5 balance and tuning telemetry ---------------------------
+BUILT (2026-12-16)
+  - Rebalanced to the approved percent-of-player table (player 100 HP, PLAYER_SPEED 235): STALKER 100hp/90%/10dmg, RANGER 70/75%/12, RAVAGER 90/105%/12, BRUTE 300/55%/30, PHANTOM 80/95%/15; derived: SPLITTER 60/85%/10, BOMBER 50/92% (blast unchanged 26), SHIELDER 180/65%/18, MARKSMAN 40/60%/20 per shot; bosses unchanged.
+  - Wave budgets fixed 6/8/12/15/12/20/24/28/20 for waves 1-9 (5 and 9 breathers), boss on 10, waves 11+ cycle +5; costs STALKER1 RANGER2 RAVAGER2 BRUTE4 PHANTOM3 (BOMBER2 SPLITTER2 SHIELDER4 MARKSMAN3); first waves per spec (brute 6, phantom 7, shielder 8); melee tokens already start at 3; brute charge telegraph 0.6 s >= 0.5 s rule.
+  - Added [LE-TUNE] stdout telemetry (wave time, damage taken, death cause) on clear and death; clamp_arena top margin now radius-aware (fast crowds stay in bounds); test_s3 wall extended to span the arena (faster STALKER legitimately outflanked the old partial wall). All 13 suites pass; 40-enemy profile 7.52 ms mean / 8.62 p95; visible window and browser NOT RUN.
+================================================================================
+
+--- ENTRY 48 : gameplay recovery — measured TTK, HP baseline, real-input tests -
+BUILT / FIXED (2026-12-16)
+  - Diagnosed wave-1 unwinnable with a faithful polled-input probe (the game reads get_pressed/get_mouse state, which headless tests never exercised): pistol vs one Stalker measured 16 shots fired, 10 hits (62%), 10.0 dmg/hit, 4.14 shots/s, 3.9 s TTK — no registration bug; the 7-13 s in-wave TTK was pure HP-vs-damage mismatch.
+  - Restored ordinary enemy HP to the main-branch baseline (crawler 14, brute 80, spitter 24, bomber 34, splitter 46, shielder 72, phantom 34, sniper 30, ravager 44); speeds/damages/costs keep the Step-5 table; weapons untouched; bosses unchanged (echo 420, architect 620).
+  - Added test_input.py (10 checks): drives polled keyboard/mouse through the real loop with no auto-kill and no healing — ENTER starts a run, best-play bot clears wave 1 < 45 s and survives, held fire produces bullets, WASD/diagonal/30-vs-60-FPS distance, real SPACE keydown dashes, invulnerable player never enters solids or leaves bounds in all 5 arenas, enemies path around a wall to the player, a still player in a swarm dies into DEAD. All 14 suites pass; 40-enemy profile 7.65 ms mean / 8.82 p95; post-fix bot clears waves 1-4 (12-26 s each) and dies to the wave-5 Echo boss. Visible window and browser NOT RUN.
 ================================================================================
 ================================================================================
 """
@@ -588,7 +619,9 @@ def segment_aabb(x0, y0, x1, y1, rx, ry, rw, rh):
 
 
 def clamp_arena(x, y, r):
-    y = clamp(y, AY0 + 4, AY1 - 2)
+    # callers pass a radius proxy (often r*0.5); keep the top margin at the full
+    # body radius minus 4 so fast crowds cannot sit on the arena's top edge
+    y = clamp(y, AY0 + max(4.0, 2.0 * r - 4.0), AY1 - 2)
     xl, xr = arena_x(y)
     return clamp(x, xl + r, xr - r), y
 
@@ -667,14 +700,21 @@ def ui_panel(surf, rect, raised=False, selected=False):
                      2 if selected else 1, border_radius=10)
 
 
-def ui_button(surf, rect, label, selected=False, primary=False, size=27):
-    fill = UI["raised"] if selected or primary else UI["surface"]
-    border = UI["cyan"] if selected or primary else UI["border"]
+def ui_button(surf, rect, label, selected=False, primary=False, size=27, hover=False, pressed=False):
+    active = selected or primary
+    fill = UI["raised"] if active else UI["surface"]
+    border = UI["cyan"] if active else UI["border"]
+    if hover and not active:
+        fill = UI["raised"]
+        border = (90, 150, 190)
+    if pressed and hover:
+        fill = mix(UI["raised"], (0, 0, 0), 0.35)
     pygame.draw.rect(surf, fill, rect, border_radius=8)
-    pygame.draw.rect(surf, border, rect, 2 if selected or primary else 1, border_radius=8)
+    pygame.draw.rect(surf, border, rect, 2 if active else 1, border_radius=8)
     if selected:
         pygame.draw.rect(surf, UI["amber"], (rect.x + 7, rect.y + 7, 3, rect.h - 14), border_radius=2)
-    draw_text(surf, label, size, UI["text"] if selected or primary else UI["secondary"], rect.center, "center")
+    ty = rect.centery + (2 if pressed and hover else 0)
+    draw_text(surf, label, size, UI["text"] if active or hover else UI["secondary"], (rect.centerx, ty), "center")
 
 
 def ui_meter(surf, rect, value, fill=UI["cyan"], back=UI["raised"]):
@@ -702,23 +742,30 @@ WEAPON_ORDER = ("pistol", "scatter", "beam", "arc", "railgun")
 WEAPON_MAX_LEVEL = 3
 
 # ------------------------------------------------------------- data: monsters
+# Recovery baseline: ordinary enemy HP restored to the pre-Step-5 (main) values after
+# measured TTK showed wave 1 unwinnable (probe: 16 shots, 10 hits x10 dmg = 3.9 s per
+# Stalker; 7-13 s per kill inside real waves). Speeds/damages/costs keep the Step-5 table;
+# bosses unchanged (echo 420 / architect 620). Weapon damage untouched.
+BAL_PLAYER_HP = 100.0
+BAL_PLAYER_SPEED = 235.0
+BAL_WAVE_BUDGETS = (6, 8, 12, 15, 12, 20, 24, 28, 20)  # waves 1-9; 5 and 9 are breathers; 10 is the boss
 ENEMY_DEFS = {
-    "crawler": dict(hp=14.0, speed=118.0, radius=11, hh=10, damage=8, points=10,
+    "crawler": dict(hp=14.0, speed=0.90 * BAL_PLAYER_SPEED, radius=11, hh=10, damage=10, points=10,
                     coins=1, extra_coin=0.25, heart=0.03, kb=1.0),
-    "brute": dict(hp=80.0, speed=56.0, radius=22, hh=30, damage=20, points=60,
+    "brute": dict(hp=80.0, speed=0.55 * BAL_PLAYER_SPEED, radius=22, hh=30, damage=30, points=60,
                   coins=4, extra_coin=0.0, heart=0.22, kb=0.22),
-    "spitter": dict(hp=24.0, speed=70.0, radius=13, hh=15, damage=0, points=25,
+    "spitter": dict(hp=24.0, speed=0.75 * BAL_PLAYER_SPEED, radius=13, hh=15, damage=0, points=25,
                     coins=2, extra_coin=0.12, heart=0.05, kb=0.8),
-    "bomber": dict(hp=34.0, speed=92.0, radius=16, hh=18, damage=0, points=35,
+    "bomber": dict(hp=34.0, speed=0.92 * BAL_PLAYER_SPEED, radius=16, hh=18, damage=0, points=35,
                    coins=2, extra_coin=0.15, heart=0.08, kb=0.65),
     "echo": dict(hp=420.0, speed=98.0, radius=27, hh=36, damage=18, points=500,
                  coins=8, extra_coin=0.0, heart=1.0, kb=0.15),
-    "splitter": dict(hp=46.0, speed=74.0, radius=16, hh=20, damage=11, points=32, coins=2, extra_coin=0.1, heart=0.05, kb=0.7),
-    "shielder": dict(hp=72.0, speed=58.0, radius=20, hh=28, damage=15, points=52, coins=3, extra_coin=0.1, heart=0.1, kb=0.4),
-    "phantom": dict(hp=34.0, speed=95.0, radius=14, hh=26, damage=22, points=48, coins=3, extra_coin=0.1, heart=0.07, kb=0.8),
-    "sniper": dict(hp=30.0, speed=44.0, radius=14, hh=23, damage=26, points=55, coins=3, extra_coin=0.1, heart=0.06, kb=0.7),
+    "splitter": dict(hp=46.0, speed=0.85 * BAL_PLAYER_SPEED, radius=16, hh=20, damage=10, points=32, coins=2, extra_coin=0.1, heart=0.05, kb=0.7),
+    "shielder": dict(hp=72.0, speed=0.65 * BAL_PLAYER_SPEED, radius=20, hh=28, damage=18, points=52, coins=3, extra_coin=0.1, heart=0.1, kb=0.4),
+    "phantom": dict(hp=34.0, speed=0.95 * BAL_PLAYER_SPEED, radius=14, hh=26, damage=15, points=48, coins=3, extra_coin=0.1, heart=0.07, kb=0.8),
+    "sniper": dict(hp=30.0, speed=0.60 * BAL_PLAYER_SPEED, radius=14, hh=23, damage=0, points=55, coins=3, extra_coin=0.1, heart=0.06, kb=0.7),
     "architect": dict(hp=620.0, speed=68.0, radius=30, hh=40, damage=18, points=900, coins=12, extra_coin=0.0, heart=1.0, kb=0.12),
-    "ravager": dict(hp=44.0, speed=96.0, radius=15, hh=18, damage=13, points=40, coins=2, extra_coin=0.12, heart=0.06, kb=0.6),
+    "ravager": dict(hp=44.0, speed=1.05 * BAL_PLAYER_SPEED, radius=15, hh=18, damage=12, points=40, coins=2, extra_coin=0.12, heart=0.06, kb=0.6),
 }
 
 # S3 shared enemy state enum (est), with per-kind detection ranges and display names.
@@ -1909,6 +1956,8 @@ class Enemy:
         self.vuln_t = 0.0
         self.spot = None
         self.spot_t = 0.0
+        self.flank = None
+        self.flank_t = 0.0
         self.burst_t = random.uniform(0.8, 2.0)
         self.combo_hits = 0
         self.plate_hp = 0
@@ -2085,7 +2134,7 @@ class Enemy:
         self.shot_cd -= dt
         if (self.shot_cd <= 0 and dist < 560 and len(game.eshots) < MAX_BULLETS
                 and id(self) in game.ranged_tokens and los):
-            game.eshots.append(EnemyShot(self.x, self.y, nx * 245, ny * 245, 9 + game.wave * 0.25))
+            game.eshots.append(EnemyShot(self.x, self.y, nx * 245, ny * 245, 12.0))
             self.shot_cd = max(0.8, 1.8 - game.wave * 0.025)
         if not los:
             return nx, ny, sp
@@ -2199,7 +2248,7 @@ class Enemy:
                 self.cx = math.atan2(p.y - self.y, p.x - self.x)
                 self.cy = math.sin(self.cx)
             if self.st <= 0 and len(game.eshots) < MAX_BULLETS:
-                game.eshots.append(EnemyShot(self.x, self.y, math.cos(self.cx) * 650, math.sin(self.cx) * 650, 27))
+                game.eshots.append(EnemyShot(self.x, self.y, math.cos(self.cx) * 650, math.sin(self.cx) * 650, 20))
                 game.sounds.play("sniper_fire")
                 self.state, self.shot_cd = "walk", 2.4
             return wx, wy, sp
@@ -2212,9 +2261,26 @@ class Enemy:
             sp = 0
         return wx, wy, sp
 
+    def _pick_flank_spot(self, game, p):
+        """Claim an unclaimed flanking cell ~90 deg off the player so several
+        Ravagers spread around the target instead of queueing on one lane."""
+        for _ in range(8):
+            base = math.atan2(self.y - p.y, self.x - p.x)
+            a = base + self.orbit_dir * (math.pi / 2) + random.uniform(-0.4, 0.4)
+            r = random.uniform(190.0, 250.0)
+            sx, sy = p.x + math.cos(a) * r, p.y + math.sin(a) * r
+            key = (int(sx // 20), int(sy // 20))
+            if game.solid_at(sx, sy, 10.0):
+                continue
+            if key in game.flank_spots:
+                continue
+            return (sx, sy)
+        return None
+
     def _bh_ravager(self, dt, game, p, dist, nx, ny, wx, wy, sp):
         if self.est == EST_STUN:
             self.state = "walk"
+            self.flank = None
             return wx, wy, 0.0
         self.st -= dt
         if self.state == "walk":
@@ -2229,6 +2295,21 @@ class Enemy:
                 self.state, self.st = "dash", 0.35
                 self.burst_t = random.uniform(1.4, 2.6)
                 return nx, ny, sp * 2.1
+            if dist > 200:
+                # Shared flank claim: steer to a spread-out approach point.
+                self.flank_t -= dt
+                if self.flank is None or self.flank_t <= 0:
+                    self.flank = self._pick_flank_spot(game, p)
+                    self.flank_t = 0.6
+                if self.flank is not None:
+                    sx, sy = self.flank
+                    sd = math.hypot(sx - self.x, sy - self.y)
+                    if sd > 30:
+                        fx, fy = (sx - self.x) / sd, (sy - self.y) / sd
+                        w = math.sin(game.t * 6 + self.phase) * 0.25
+                        return fx - fy * w, fy + fx * w, sp
+            else:
+                self.flank = None
             if dist > 140:
                 w = math.sin(game.t * 6 + self.phase) * 0.55
                 wx, wy = nx - ny * w, ny + nx * w
@@ -2979,6 +3060,7 @@ ARENA_MATERIALS = (
     ((18, 5, 24), (34, 10, 42), (255, 65, 175), (130, 35, 115)), # magenta glass
     ((24, 10, 5), (42, 19, 8), (255, 190, 65), (145, 66, 20)),  # lava rock
     ((5, 17, 26), (9, 29, 42), (130, 255, 190), (35, 100, 145)),# ice-tech
+    ((22, 6, 8), (40, 14, 16), (255, 90, 70), (150, 40, 35)),   # boss foundry (red)
 )
 _block_surface_cache = {}
 _enemy_sprite_cache = {}
@@ -2990,7 +3072,7 @@ _COLORBLIND_CUES = False
 # ---- Stage C helpers: themes, lamps, depth buckets, cached light pools
 THEME_COLORS = ((40, 210, 245), (255, 65, 175), (255, 190, 65), (130, 255, 150))
 THEME_MATERIAL = {c: i for i, c in enumerate(THEME_COLORS)}   # 0 steel, 1 glass, 2 lava rock, 3 ice-tech
-WALL_BASE = ((12, 14, 34), (24, 10, 38), (32, 14, 10), (10, 28, 40))
+WALL_BASE = ((12, 14, 34), (24, 10, 38), (32, 14, 10), (10, 28, 40), (36, 12, 14))
 LAMPS = [(int(lerp(AX0 + INSET, AX1 - INSET, k)), AY0 - 14) for k in (.1, .3, .5, .7, .9)]
 STEAM_VENTS = ((arena_map_x(250), arena_map_y(560)), (arena_map_x(710), arena_map_y(560)),
                (arena_map_x(480), arena_map_y(300)))   # decor-only vent grilles (S4/R1 mapped)
@@ -3797,7 +3879,7 @@ class Game:
         self.mouse_fallback = False
         self.mouse_fallback_note = ""
         self.canvas = pygame.Surface((W, H))
-        self.floor_themes = [build_floor(i) for i in range(4)]
+        self.floor_themes = [build_floor(i) for i in range(5)]
         self.floor = self.floor_themes[0]
         self.block_surfaces = {}
         self.vignette = build_vignette()
@@ -3819,6 +3901,7 @@ class Game:
         self.melee_tokens = set()
         self.ranged_tokens = set()
         self.ranger_spots = set()
+        self.flank_spots = set()
         self.path_queue = []
         self.arena_index = -1
         self.arena_theme = CYAN
@@ -3883,10 +3966,16 @@ class Game:
         self.run_time = 0.0
         self.hud_hp = self.hud_hp_trail = 1.0
         self.wave_total = 0
+        self.wave_log = []
+        self.wave_t0 = 0.0
+        self.wave_dmg = 0.0
         self.build_arena()
 
     def new_run(self):
         self.director = Director()
+        self.wave_log = []
+        self.wave_t0 = self.t
+        self.wave_dmg = 0.0
         self.player.reset()
         self.history = []
         self.dead_phase = "name"
@@ -3901,7 +3990,12 @@ class Game:
         self.build_arena()
         self.boss_kind = "architect" if w % 10 == 0 else "echo" if w % 10 == 5 else None
         self.boss_wave = self.boss_kind is not None
-        self.wave_budget = 6 + w * 4  # S6: wave 1 has 10 points (10 crawlers), gentler open
+        # Step 5 budgets: fixed table for waves 1-9 (5/9 breathers), boss on 10, then a
+        # repeating cycle with +5 per cycle for waves 11+.
+        if w <= 9:
+            self.wave_budget = BAL_WAVE_BUDGETS[w - 1]
+        else:
+            self.wave_budget = BAL_WAVE_BUDGETS[(w - 11) % 9] + (w - 10) * 5
         self.plan_note = self.director.plan_note
         budget = self.wave_budget
         q = []
@@ -3909,20 +4003,22 @@ class Game:
             q.append(self.boss_kind)
             budget -= 12 if self.boss_kind == "echo" else 14
         # Wave 1-12 schedule (S6): each wave introduces or recombines a threat.
-        #  1 crawlers only (forgiving)   5 + RAVAGER melee combos     9 + PHANTOM blink flanks
-        #  2 + BRUTE tanks               6 + SPLITTER regeneration   11 + MARKSMAN LOS lanes
-        #  3 + RANGER ranged pressure    7 + SHIELDER (flank/Beam)   12 full recombination,
-        #  4 + BOMBER area denial        8 elite modifiers begin        all Director weights live
-        pool = [("crawler", 1, 1.8 if "gap" in self.plan_note else 1.0), ("brute", 4, 0.55 if w >= 2 else 0.0)]
+        # Step 5 schedule: 1 STALKERs (forgiving)  5 + BOMBER denial (breather 12)  9 breather 20
+        #  2 STALKER recombine     6 + BRUTE tanks + SPLITTER   10 ARCHITECT
+        #  3 + RANGER pressure     7 + PHANTOM blink flanks     11 + MARKSMAN LOS lanes
+        #  4 + RAVAGER flanks      8 + SHIELDER, elites begin   12 full recombination
+        # Step 5 costs/first waves: STALKER 1 @1, RANGER 2 @3, RAVAGER 2 @4, BRUTE 4 @6,
+        # PHANTOM 3 @7; derived: BOMBER 2 @5, SPLITTER 2 @6, SHIELDER 4 @8, MARKSMAN 3 @11.
+        pool = [("crawler", 1, 1.8 if "gap" in self.plan_note else 1.0), ("brute", 4, 0.55 if w >= 6 else 0.0)]
         if w >= 3:
-            pool.append(("spitter", 3, 0.9 if "camp" in self.plan_note else 0.45))
-        if w >= 4:
-            pool.append(("bomber", 3, 1.0 if "dash" in self.plan_note else 0.45))
-        if w >= 5: pool.append(("ravager",3,0.8 if "gap" in self.plan_note else 0.5))
-        if w >= 6: pool.append(("splitter",3,1.1 if "gap" in self.plan_note else 0.55))
-        if w >= 7: pool.append(("shielder",5,0.95 if "dash" in self.plan_note else 0.35))
-        if w >= 9: pool.append(("phantom",4,0.9 if "dash" in self.plan_note else 0.4))
-        if w >= 11: pool.append(("sniper",4,0.9 if "camp" in self.plan_note else 0.4))
+            pool.append(("spitter", 2, 0.9 if "camp" in self.plan_note else 0.45))
+        if w >= 5:
+            pool.append(("bomber", 2, 1.0 if "dash" in self.plan_note else 0.45))
+        if w >= 4: pool.append(("ravager",2,0.8 if "gap" in self.plan_note else 0.5))
+        if w >= 6: pool.append(("splitter",2,1.1 if "gap" in self.plan_note else 0.55))
+        if w >= 8: pool.append(("shielder",4,0.95 if "dash" in self.plan_note else 0.35))
+        if w >= 7: pool.append(("phantom",3,0.9 if "dash" in self.plan_note else 0.4))
+        if w >= 11: pool.append(("sniper",3,0.9 if "camp" in self.plan_note else 0.4))
         while budget > 0 and len(q) < MAX_ENEMIES:
             options = [(kind, cost, weight) for kind, cost, weight in pool if cost <= budget and weight > 0]
             if not options:
@@ -3995,6 +4091,20 @@ class Game:
             k = e.key
             if k == pygame.K_F3:
                 self.debug = not self.debug
+                return
+            if k == pygame.K_F9 and self.state == PLAY and self.phase not in ("shop",):
+                self.enemies = []
+                self.bullets = []
+                self.eshots = []
+                self.pickups = []
+                self.dynamic_hazards = []
+                self.boss_ref = None
+                self.wave = 10
+                self.phase, self.phase_t = "intro", 1.8
+                self.build_arena()
+                self.build_wave()
+                self.nav_dirty = True
+                self.debug_note = "debug jump -> wave 10"
                 return
             if self.state == TITLE:
                 if k == pygame.K_ESCAPE and self.show_howto:
@@ -4495,6 +4605,7 @@ class Game:
             p.shield -= ab
             dmg -= ab
         p.hp -= dmg
+        self.wave_dmg += dmg
         self.sounds.play("hurt")
         p.inv = HIT_INV
         p.flash = 0.25
@@ -4513,6 +4624,13 @@ class Game:
             p.alive = False
             self.state = DEAD
             self.dead_t = 0.0
+            near, nd = None, 1e9
+            for e in self.enemies:
+                dd = (e.x - p.x) ** 2 + (e.y - p.y) ** 2
+                if dd < nd:
+                    near, nd = e, dd
+            cause = ENEMY_NAMES.get(near.kind, near.kind) + " hit" if near and nd < 260 ** 2 else "hazard/unknown"
+            self._telemetry("died", cause)
             self.burst(p.x, p.y, 20, CYAN, 50, 320, 4, 400, True, 0.9)
             self.shake = 16
             self.sounds.play("death")
@@ -4663,7 +4781,10 @@ class Game:
         return not any(self._circle_hits_obstacle(x, y, r, ob) for x, y, r in points)
 
     def build_arena(self):
-        index = min(3, max(0, (self.wave - 1) // 5))
+        if self.wave in (10, 20):
+            index = 4  # dedicated Architect arena
+        else:
+            index = min(3, max(0, (self.wave - 1) // 5))
         if index == self.arena_index and self.obstacles:
             return
         changed = self.arena_index >= 0 and index != self.arena_index
@@ -4671,7 +4792,7 @@ class Game:
             # Free the Warden under the old collision map before replacing it.
             self.recover_player()
         self.arena_index = index
-        themes = ((40, 210, 245), (255, 65, 175), (255, 190, 65), (130, 255, 150))
+        themes = ((40, 210, 245), (255, 65, 175), (255, 190, 65), (130, 255, 150), (255, 90, 70))
         self.arena_theme = themes[index]
         if hasattr(self, "floor_themes"):
             self.floor = self.floor_themes[index]
@@ -4708,7 +4829,7 @@ class Game:
                 ("destructible", 240, 520, 34, 30), ("destructible", 296, 520, 34, 30),
                 ("destructible", 770, 530, 22, 22), ("destructible", 822, 530, 22, 22),
             ]
-        else:
+        elif index == 3:
             # S4 sector 4 "Kill box": funnel walls, center pillar, twin hazards
             raw = [
                 ("wall", 350, 250, 22, 70), ("wall", 588, 250, 22, 70),
@@ -4717,6 +4838,18 @@ class Game:
                 ("cover", 150, 300, 90, 16), ("cover", 720, 300, 90, 16), ("cover", 190, 520, 90, 16), ("cover", 680, 520, 90, 16),
                 ("destructible", 300, 150, 34, 30), ("destructible", 370, 150, 34, 30),
                 ("destructible", 640, 200, 22, 22), ("destructible", 692, 200, 22, 22), ("destructible", 700, 560, 22, 22),
+            ]
+        else:
+            # index == 4 boss arena
+            # S4 boss arena "Architect's gate": open center for the boss, symmetric
+            # low cover on all four diagonals, no static hazards (the boss brings
+            # its own denial zones), wide lanes for LARGE clearance.
+            raw = [
+                ("cover", 300, 260, 90, 16), ("cover", 570, 260, 90, 16),
+                ("cover", 300, 460, 90, 16), ("cover", 570, 460, 90, 16),
+                ("pillar", 200, 360, 30, 0), ("pillar", 760, 360, 30, 0),
+                ("destructible", 250, 540, 34, 30), ("destructible", 300, 540, 34, 30),
+                ("destructible", 660, 540, 22, 22), ("destructible", 706, 540, 22, 22),
             ]
         raw = [map_obstacle(ob) for ob in raw]  # Stage R1: re-center/re-space the authored layout
         keepouts = self._arena_keepouts()
@@ -5039,6 +5172,8 @@ class Game:
         self.ranged_tokens = {id(e) for e in ranged[:3]}
         self.ranger_spots = {(int(e.spot[0] // 20), int(e.spot[1] // 20)) for e in self.enemies
                              if e.kind == "spitter" and not e.dead and e.spot is not None}
+        self.flank_spots = {(int(e.flank[0] // 20), int(e.flank[1] // 20)) for e in self.enemies
+                            if e.kind == "ravager" and not e.dead and e.flank is not None}
 
     def request_path(self, e, tx, ty):
         if len(self.path_queue) < 12:
@@ -5391,6 +5526,18 @@ class Game:
             del self.history[:len(self.history) - FPS * 12]
 
     # ---- wave flow / shop
+    def _telemetry(self, event, cause):
+        """Step 5 tuning log: time per wave, damage taken, death cause (stdout, guarded)."""
+        try:
+            wtime = self.t - self.wave_t0
+            row = (self.wave, event, round(wtime, 1), round(self.wave_dmg, 1), cause)
+            self.wave_log.append(row)
+            print("[LE-TUNE] wave=%d %s time=%.1fs dmg_taken=%.1f %s" % row, flush=True)
+            self.wave_t0 = self.t
+            self.wave_dmg = 0.0
+        except Exception:
+            pass
+
     def on_wave_clear(self):
         bonus = 100 * self.wave
         self.score += bonus
@@ -5399,6 +5546,7 @@ class Game:
         self.phase, self.phase_t = "clear", 3.0
         self.director.end_wave()
         self.eshots.clear()
+        self._telemetry("cleared", "")
         self.sounds.play("wave_clear")
         self.burst(self.player.x, self.player.y, 20, GOLD, 30, 260, 3, 300, True, 0.7)
 
@@ -5683,7 +5831,7 @@ class Game:
         hp = self.hud_hp
         trail = max(self.hud_hp_trail, hp)
         bw = sx(330)
-        panel = pygame.Rect(W - bw - sx(22), sy(16), bw + sx(8), sy(46))
+        panel = pygame.Rect(sx(18), sy(16), bw + sx(8), sy(46))
         ui_panel(scr, panel)
         pygame.draw.rect(scr, UI["surface"], (panel.x + 8, panel.y + 12, bw - 8, 12), border_radius=6)
         pygame.draw.rect(scr, UI["danger"], (panel.x + 8, panel.y + 12, int((bw - 8) * clamp(trail, 0, 1)), 12), border_radius=6)
@@ -5697,26 +5845,28 @@ class Game:
         if p.shield > 0:
             ui_meter(scr, pygame.Rect(panel.x + 8, panel.y + 29, bw - 8, 7), p.shield / MAX_SHIELD, (120, 200, 255))
             draw_text(scr, "%d" % p.shield, 12, (120, 200, 255), (panel.x + 16, panel.y + 30), "midleft")
-        ui_panel(scr, pygame.Rect(sx(18), sy(16), sx(168), sy(46)))
-        draw_text(scr, "WAVE %d" % self.wave, 19, UI["cyan"], (sx(32), sy(24)), "midleft")
+        wx0 = sx(18) + bw + sx(14)
+        ui_panel(scr, pygame.Rect(wx0, sy(16), sx(168), sy(46)))
+        draw_text(scr, "WAVE %d" % self.wave, 19, UI["cyan"], (wx0 + sx(14), sy(24)), "midleft")
         rem = self.wave_total - self.kills
-        draw_text(scr, "LEFT %d" % rem if self.phase != "shop" else "SHOP", 15, UI["secondary"], (sx(32), sy(44)), "midleft")
+        draw_text(scr, "LEFT %d" % rem if self.phase != "shop" else "SHOP", 15, UI["secondary"], (wx0 + sx(14), sy(44)), "midleft")
         prog = clamp(1 - (self.phase_t / 1.8 if self.phase == "intro" else (self.kills / max(1, self.wave_total))), 0, 1)
-        ui_meter(scr, pygame.Rect(sx(120), sy(28), sx(56), sy(6)), prog)
-        draw_text(scr, "SCORE %d" % self.score, 22, UI["text"], (sx(200), sy(20)), "midleft")
+        ui_meter(scr, pygame.Rect(wx0 + sx(102), sy(28), sx(56), sy(6)), prog)
+        draw_text(scr, "SCORE %d" % self.score, 22, UI["text"], (wx0 + sx(182), sy(20)), "midleft")
         draw_text(scr, "%s x%.1f" % ("STREAK" if self.streak > 1 else "MULT", self.mult), 16,
-                  GOLD if self.streak > 1 else UI["secondary"], (sx(200), sy(44)), "midleft")
+                  GOLD if self.streak > 1 else UI["secondary"], (wx0 + sx(182), sy(44)), "midleft")
         bw2 = sx(128)
-        bar = pygame.Rect(W // 2 - bw2 // 2, sy(16), bw2, sy(40))
+        bar = pygame.Rect(W - sx(146), sy(16), bw2, sy(40))
         ui_panel(scr, bar)
         draw_text(scr, "COINS", 13, UI["secondary"], (bar.centerx, bar.y + 11), "center")
         draw_text(scr, "%d" % p.coins, 24, GOLD, (bar.centerx, bar.y + 27), "center")
-        cx = W // 2 - sx(150)
-        for i, wid in enumerate(WEAPON_ORDER):
+        n_weapons = sum(1 for wid in WEAPON_ORDER if wid in p.weapons)
+        cx = W - sx(18) - n_weapons * sx(62)
+        for i, wid in enumerate([w for w in WEAPON_ORDER if w in p.weapons]):
             if wid not in p.weapons:
                 continue
             lvl = p.weapons[wid]
-            r = pygame.Rect(cx + i * sx(62), sy(62), sx(54), sy(34))
+            r = pygame.Rect(cx + i * sx(62), H - sy(46), sx(54), sy(34))
             sel = p.weapon == wid
             ui_panel(scr, r, raised=sel, selected=sel)
             draw_text(scr, "%d" % (i + 1), 12, UI["secondary"] if not sel else UI["cyan"], (r.x + 6, r.y + 5), "topleft")
@@ -5725,7 +5875,7 @@ class Game:
             pygame.draw.rect(scr, UI["raised"], (r.x + 5, r.y + 25, 44, 5), border_radius=2)
             pygame.draw.rect(scr, WEAPONS[wid]["color"] if cool >= 1 else UI["border"], (r.x + 5, r.y + 25, int(44 * cool), 5), border_radius=2)
             draw_text(scr, "MK%d" % lvl, 12, GOLD if lvl >= WEAPON_MAX_LEVEL else UI["amber"], (r.right - 6, r.y + 5), "topright")
-        dx = sx(8)
+        dx = W - sx(18) - n_weapons * sx(62) - sx(210)
         for label, ratio, col in (("DASH", p.dash_charges + (1 - p.dash_reload / DASH_CD if p.dash_charges < p.dash_max_charges else 0), (80, 230, 255)),
                                    ("RAIL", p.rail_charge / 1.35, (255, 160, 80))):
             r = pygame.Rect(dx, H - sy(46), sx(92), sy(34))
@@ -5770,7 +5920,8 @@ class Game:
     def draw_banners(self, scr):
         if self.arena_intro_t > 0 and self.state == PLAY:
             k = clamp(self.arena_intro_t / 2.4, 0, 1)
-            names = ("SECTOR 01 - CORE", "SECTOR 02 - VENTS", "SECTOR 03 - FORGE", "SECTOR 04 - CRYO")
+            names = ("SECTOR 01 - CORE", "SECTOR 02 - VENTS", "SECTOR 03 - FORGE", "SECTOR 04 - CRYO",
+                     "THE FOUNDRY - ARCHITECT")
             draw_text(scr, names[self.arena_index], 40, mix((0, 0, 0), UI["cyan"], k), (W // 2, sy(200)), "center")
         if self.boss_banner_t > 0.0 and self.boss_intro_t <= 0.0:
             k = clamp(self.boss_banner_t / 2.2, 0.0, 1.0)
@@ -5781,8 +5932,11 @@ class Game:
         scr.blit(self.dim, (0, 0))
         draw_text(scr, "PAUSED", 64, UI["text"], (W // 2, sy(120)), "center")
         labels = ("RESUME", "SETTINGS", "QUIT TO TITLE")
+        mx, my = self.mouse_pos
         for i, (rect, label) in enumerate(zip(self.pause_rects, labels)):
-            ui_button(scr, rect, label, i == self.pause_selected, primary=(i == 0), size=26)
+            hover = rect.collidepoint((mx, my))
+            ui_button(scr, rect, label, i == self.pause_selected, primary=(i == 0), size=26,
+                      hover=hover, pressed=hover and pygame.mouse.get_pressed()[0])
         draw_text(scr, "P RESUME   •   ARROWS/CLICK SELECT", 16, UI["secondary"], (W // 2, sy(540)), "center")
 
     def draw_shop(self, scr):
@@ -5831,8 +5985,11 @@ class Game:
         menu_panel = pygame.Rect(W // 2 - sx(220), sy(270), sx(440), sy(242))
         ui_panel(scr, menu_panel, raised=True)
         labels = ("START RUN", "HOW TO PLAY", self.audio_button_label(), "SETTINGS")
+        mx, my = self.mouse_pos
         for i, (rect, label) in enumerate(zip(self.title_rects, labels)):
-            ui_button(scr, rect, label, i == self.title_selected, primary=(i == 0), size=24)
+            hover = (not self.show_howto) and rect.collidepoint((mx, my))
+            ui_button(scr, rect, label, i == self.title_selected, primary=(i == 0), size=24,
+                      hover=hover, pressed=hover and pygame.mouse.get_pressed()[0])
         best = self.board.best()
         badge = pygame.Rect(W // 2 - sx(180), sy(554), sx(360), sy(42))
         ui_panel(scr, badge)
@@ -5943,10 +6100,54 @@ class Game:
             pygame.draw.circle(scr,col,(mx,my),radius,2)
             pygame.draw.circle(scr,WHITE,(mx,my),2)
 
+    def draw_debug_overlay(self, cv):
+        """F3 AI overlay: nav grid, flow arrows, A* paths, states, sight lines."""
+        nav = self.nav
+        walk = nav.walk["S"]
+        ox, oy = AX0, AY0
+        for i in range(nav.n):
+            if not walk[i]:
+                continue
+            c, r = i % nav.cols, i // nav.cols
+            pygame.draw.rect(cv, (28, 46, 62), (ox + c * NAV_CELL + 7, oy + r * NAV_CELL + 7, 6, 6))
+        for key in ("S",):
+            flow = nav.flow[key]
+            if flow:
+                for i in range(0, nav.n, 2):
+                    if not walk[i]:
+                        continue
+                    fx, fy = flow[i]
+                    if fx == 0.0 and fy == 0.0:
+                        continue
+                    c, r = i % nav.cols, i // nav.cols
+                    x0 = ox + c * NAV_CELL + NAV_CELL // 2
+                    y0 = oy + r * NAV_CELL + NAV_CELL // 2
+                    pygame.draw.line(cv, (0, 200, 170), (x0, y0),
+                                     (x0 + fx * 9, y0 + fy * 9), 1)
+                    pygame.draw.circle(cv, (0, 200, 170), (int(x0 + fx * 9), int(y0 + fy * 9)), 1)
+        for e in self.enemies:
+            if e.dead:
+                continue
+            if e.path:
+                pts = [(x, y) for x, y in e.path[max(0, e.path_i - 1):]]
+                if len(pts) >= 2:
+                    pygame.draw.lines(cv, (255, 196, 92), False, pts, 1)
+            draw_text(cv, e.state[:7], 10, (255, 236, 160), (e.x, e.y - e.hh - 26), "center")
+        p = self.player
+        if p.alive:
+            for e in self.enemies:
+                if e.dead:
+                    continue
+                clear = self.line_clear(p.x, p.y, e.x, e.y, 4.0)
+                pygame.draw.line(cv, (90, 230, 120) if clear else (230, 70, 80),
+                                 (p.x, p.y), (e.x, e.y), 1)
+
     def draw(self):
         cv = self.canvas
         cv.blit(self.floor, (0, 0))
         self.draw_world(cv)
+        if self.debug and self.state == PLAY:
+            self.draw_debug_overlay(cv)
         scr = self.screen
         scr.fill((0, 0, 6))
         ox = oy = 0

@@ -137,7 +137,7 @@ class TestWorldCollision(BCTestCase):
 class TestCaches(BCTestCase):
     def test_floor_themes_exist_for_all_sectors(self):
         g = self.game
-        self.assertEqual(len(getattr(g, "floor_themes", [])), 4)
+        self.assertEqual(len(getattr(g, "floor_themes", [])), 5)  # 4 sectors + boss foundry
 
     def test_block_surfaces_cached_not_per_frame(self):
         g = self.game

@@ -47,7 +47,7 @@ class StateMachineTests(unittest.TestCase):
         for _ in range(20):
             e.update(1 / 30, g)
         self.assertEqual(e.est, self.ns["EST_PURSUE"])
-        wall = ("wall", p.x + 75.0, 100.0, 22, 520)
+        wall = ("wall", p.x + 75.0, 60.0, 22, 660)  # spans the arena: faster STALKER can no longer round it
         g.obstacles = [wall]
         for _ in range(40):
             e.update(1 / 30, g)
