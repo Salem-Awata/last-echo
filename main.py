@@ -282,6 +282,11 @@ BUILT (2026-12-16)
   - test_r.py (11 checks, real pygame-ce headless): UI screens + text-rect bounds at 1280x720 AND native 1920x1080, mouse mapping round trip at 5 window sizes, muzzle/foot anchor contract, all four arena layouts flood-fill connected at both clearance classes in both resolutions, native scripted run past wave 4.
   - Native 1920x1080 (LOGICAL switched, then reverted): 11.07 ms mean / 12.48 ms p95 (40 enemies, heavy FX) vs 7.65 / 8.87 at 1280x720 -> default stays 1280x720 per the <8 ms rule. pygbag 0.9.3 --build packed a clean main.py-only folder (server never started). All 11 suites pass; real visible window and browser NOT RUN in this sandbox.
   - viewport_for/logical_point_for moved to module level for testing; ROADMAP.md and HANDOFF.md updated to the Stage R state. Snapshots main_stage_R_1..R_4.
+--- ENTRY 44 : Overhaul Step 1-2 - probes, AI debug tooling, Ravager flanks ---
+BUILT (2026-12-16)
+  - Step 1: full 11-suite regression green; new test_step1.py (5 checks): 120-dash barrage stays inside arena/solids at dt cap, 40-enemy crowd never squeezed out of bounds over 900 frames, no bullet tunneling through any wall type from random angles, Q cycles only owned weapons, remapped dash key fires. No bugs found.
+  - Step 2: F3 AI overlay (walkable grid dots, flow-field arrows, A* path polylines, per-enemy state labels, green/red player sight lines); F9 jumps to the wave-10 Architect fight; Ravagers now claim shared flank cells (~90 deg, 190-250 px, hysteresis 0.6 s, released under 200 px or on stun) so packs spread instead of queueing; test_step2.py (4 checks) all pass.
+  - Perf sweep (update+draw, headless, wave-8 arena): 10 enemies 4.21/4.84 ms, 30 enemies 5.17/5.57 ms, 60 enemies 6.88/8.70 ms mean/p95 - inside the 60 FPS budget. All 13 suites pass. Browser measurement NOT RUN here.
 ================================================================================
 ================================================================================
 """
@@ -1909,6 +1914,8 @@ class Enemy:
         self.vuln_t = 0.0
         self.spot = None
         self.spot_t = 0.0
+        self.flank = None
+        self.flank_t = 0.0
         self.burst_t = random.uniform(0.8, 2.0)
         self.combo_hits = 0
         self.plate_hp = 0
@@ -2212,9 +2219,26 @@ class Enemy:
             sp = 0
         return wx, wy, sp
 
+    def _pick_flank_spot(self, game, p):
+        """Claim an unclaimed flanking cell ~90 deg off the player so several
+        Ravagers spread around the target instead of queueing on one lane."""
+        for _ in range(8):
+            base = math.atan2(self.y - p.y, self.x - p.x)
+            a = base + self.orbit_dir * (math.pi / 2) + random.uniform(-0.4, 0.4)
+            r = random.uniform(190.0, 250.0)
+            sx, sy = p.x + math.cos(a) * r, p.y + math.sin(a) * r
+            key = (int(sx // 20), int(sy // 20))
+            if game.solid_at(sx, sy, 10.0):
+                continue
+            if key in game.flank_spots:
+                continue
+            return (sx, sy)
+        return None
+
     def _bh_ravager(self, dt, game, p, dist, nx, ny, wx, wy, sp):
         if self.est == EST_STUN:
             self.state = "walk"
+            self.flank = None
             return wx, wy, 0.0
         self.st -= dt
         if self.state == "walk":
@@ -2229,6 +2253,21 @@ class Enemy:
                 self.state, self.st = "dash", 0.35
                 self.burst_t = random.uniform(1.4, 2.6)
                 return nx, ny, sp * 2.1
+            if dist > 200:
+                # Shared flank claim: steer to a spread-out approach point.
+                self.flank_t -= dt
+                if self.flank is None or self.flank_t <= 0:
+                    self.flank = self._pick_flank_spot(game, p)
+                    self.flank_t = 0.6
+                if self.flank is not None:
+                    sx, sy = self.flank
+                    sd = math.hypot(sx - self.x, sy - self.y)
+                    if sd > 30:
+                        fx, fy = (sx - self.x) / sd, (sy - self.y) / sd
+                        w = math.sin(game.t * 6 + self.phase) * 0.25
+                        return fx - fy * w, fy + fx * w, sp
+            else:
+                self.flank = None
             if dist > 140:
                 w = math.sin(game.t * 6 + self.phase) * 0.55
                 wx, wy = nx - ny * w, ny + nx * w
@@ -3819,6 +3858,7 @@ class Game:
         self.melee_tokens = set()
         self.ranged_tokens = set()
         self.ranger_spots = set()
+        self.flank_spots = set()
         self.path_queue = []
         self.arena_index = -1
         self.arena_theme = CYAN
@@ -3995,6 +4035,20 @@ class Game:
             k = e.key
             if k == pygame.K_F3:
                 self.debug = not self.debug
+                return
+            if k == pygame.K_F9 and self.state == PLAY and self.phase not in ("shop",):
+                self.enemies = []
+                self.bullets = []
+                self.eshots = []
+                self.pickups = []
+                self.dynamic_hazards = []
+                self.boss_ref = None
+                self.wave = 10
+                self.phase, self.phase_t = "intro", 1.8
+                self.build_arena()
+                self.build_wave()
+                self.nav_dirty = True
+                self.debug_note = "debug jump -> wave 10"
                 return
             if self.state == TITLE:
                 if k == pygame.K_ESCAPE and self.show_howto:
@@ -5039,6 +5093,8 @@ class Game:
         self.ranged_tokens = {id(e) for e in ranged[:3]}
         self.ranger_spots = {(int(e.spot[0] // 20), int(e.spot[1] // 20)) for e in self.enemies
                              if e.kind == "spitter" and not e.dead and e.spot is not None}
+        self.flank_spots = {(int(e.flank[0] // 20), int(e.flank[1] // 20)) for e in self.enemies
+                            if e.kind == "ravager" and not e.dead and e.flank is not None}
 
     def request_path(self, e, tx, ty):
         if len(self.path_queue) < 12:
@@ -5943,10 +5999,54 @@ class Game:
             pygame.draw.circle(scr,col,(mx,my),radius,2)
             pygame.draw.circle(scr,WHITE,(mx,my),2)
 
+    def draw_debug_overlay(self, cv):
+        """F3 AI overlay: nav grid, flow arrows, A* paths, states, sight lines."""
+        nav = self.nav
+        walk = nav.walk["S"]
+        ox, oy = AX0, AY0
+        for i in range(nav.n):
+            if not walk[i]:
+                continue
+            c, r = i % nav.cols, i // nav.cols
+            pygame.draw.rect(cv, (28, 46, 62), (ox + c * NAV_CELL + 7, oy + r * NAV_CELL + 7, 6, 6))
+        for key in ("S",):
+            flow = nav.flow[key]
+            if flow:
+                for i in range(0, nav.n, 2):
+                    if not walk[i]:
+                        continue
+                    fx, fy = flow[i]
+                    if fx == 0.0 and fy == 0.0:
+                        continue
+                    c, r = i % nav.cols, i // nav.cols
+                    x0 = ox + c * NAV_CELL + NAV_CELL // 2
+                    y0 = oy + r * NAV_CELL + NAV_CELL // 2
+                    pygame.draw.line(cv, (0, 200, 170), (x0, y0),
+                                     (x0 + fx * 9, y0 + fy * 9), 1)
+                    pygame.draw.circle(cv, (0, 200, 170), (int(x0 + fx * 9), int(y0 + fy * 9)), 1)
+        for e in self.enemies:
+            if e.dead:
+                continue
+            if e.path:
+                pts = [(x, y) for x, y in e.path[max(0, e.path_i - 1):]]
+                if len(pts) >= 2:
+                    pygame.draw.lines(cv, (255, 196, 92), False, pts, 1)
+            draw_text(cv, e.state[:7], 10, (255, 236, 160), (e.x, e.y - e.hh - 26), "center")
+        p = self.player
+        if p.alive:
+            for e in self.enemies:
+                if e.dead:
+                    continue
+                clear = self.line_clear(p.x, p.y, e.x, e.y, 4.0)
+                pygame.draw.line(cv, (90, 230, 120) if clear else (230, 70, 80),
+                                 (p.x, p.y), (e.x, e.y), 1)
+
     def draw(self):
         cv = self.canvas
         cv.blit(self.floor, (0, 0))
         self.draw_world(cv)
+        if self.debug and self.state == PLAY:
+            self.draw_debug_overlay(cv)
         scr = self.screen
         scr.fill((0, 0, 6))
         ox = oy = 0
