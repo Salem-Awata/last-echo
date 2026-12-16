@@ -287,6 +287,11 @@ BUILT (2026-12-16)
   - Step 1: full 11-suite regression green; new test_step1.py (5 checks): 120-dash barrage stays inside arena/solids at dt cap, 40-enemy crowd never squeezed out of bounds over 900 frames, no bullet tunneling through any wall type from random angles, Q cycles only owned weapons, remapped dash key fires. No bugs found.
   - Step 2: F3 AI overlay (walkable grid dots, flow-field arrows, A* path polylines, per-enemy state labels, green/red player sight lines); F9 jumps to the wave-10 Architect fight; Ravagers now claim shared flank cells (~90 deg, 190-250 px, hysteresis 0.6 s, released under 200 px or on stun) so packs spread instead of queueing; test_step2.py (4 checks) all pass.
   - Perf sweep (update+draw, headless, wave-8 arena): 10 enemies 4.21/4.84 ms, 30 enemies 5.17/5.57 ms, 60 enemies 6.88/8.70 ms mean/p95 - inside the 60 FPS budget. All 13 suites pass. Browser measurement NOT RUN here.
+--- ENTRY 45 : Overhaul Step 3 - button states and HUD layout ------------------
+BUILT (2026-12-16)
+  - ui_button now takes hover/pressed: hover lifts fill+border and brightens the label, pressed darkens and nudges the label 2 px; keyboard focus stays the selected state. Wired into title and pause menus (hover suppressed while the field guide is open).
+  - HUD rearranged per spec: HP+shield top-left, wave/left/progress/score/streak cluster right of it, coins top-right, weapon tiles (owned only, no gaps) and DASH/RAIL cooldown tiles bottom-right; the arena center stays clear. Boss bar and banners unchanged.
+  - test_r UI text-bounds pass at both resolutions; screenshots audit/15_step3_hud.png and 16_step3_title_hover.png. Small windows stay readable because the whole 1280x720 canvas letterbox-scales.
 ================================================================================
 ================================================================================
 """
@@ -672,14 +677,21 @@ def ui_panel(surf, rect, raised=False, selected=False):
                      2 if selected else 1, border_radius=10)
 
 
-def ui_button(surf, rect, label, selected=False, primary=False, size=27):
-    fill = UI["raised"] if selected or primary else UI["surface"]
-    border = UI["cyan"] if selected or primary else UI["border"]
+def ui_button(surf, rect, label, selected=False, primary=False, size=27, hover=False, pressed=False):
+    active = selected or primary
+    fill = UI["raised"] if active else UI["surface"]
+    border = UI["cyan"] if active else UI["border"]
+    if hover and not active:
+        fill = UI["raised"]
+        border = (90, 150, 190)
+    if pressed and hover:
+        fill = mix(UI["raised"], (0, 0, 0), 0.35)
     pygame.draw.rect(surf, fill, rect, border_radius=8)
-    pygame.draw.rect(surf, border, rect, 2 if selected or primary else 1, border_radius=8)
+    pygame.draw.rect(surf, border, rect, 2 if active else 1, border_radius=8)
     if selected:
         pygame.draw.rect(surf, UI["amber"], (rect.x + 7, rect.y + 7, 3, rect.h - 14), border_radius=2)
-    draw_text(surf, label, size, UI["text"] if selected or primary else UI["secondary"], rect.center, "center")
+    ty = rect.centery + (2 if pressed and hover else 0)
+    draw_text(surf, label, size, UI["text"] if active or hover else UI["secondary"], (rect.centerx, ty), "center")
 
 
 def ui_meter(surf, rect, value, fill=UI["cyan"], back=UI["raised"]):
@@ -5739,7 +5751,7 @@ class Game:
         hp = self.hud_hp
         trail = max(self.hud_hp_trail, hp)
         bw = sx(330)
-        panel = pygame.Rect(W - bw - sx(22), sy(16), bw + sx(8), sy(46))
+        panel = pygame.Rect(sx(18), sy(16), bw + sx(8), sy(46))
         ui_panel(scr, panel)
         pygame.draw.rect(scr, UI["surface"], (panel.x + 8, panel.y + 12, bw - 8, 12), border_radius=6)
         pygame.draw.rect(scr, UI["danger"], (panel.x + 8, panel.y + 12, int((bw - 8) * clamp(trail, 0, 1)), 12), border_radius=6)
@@ -5753,26 +5765,28 @@ class Game:
         if p.shield > 0:
             ui_meter(scr, pygame.Rect(panel.x + 8, panel.y + 29, bw - 8, 7), p.shield / MAX_SHIELD, (120, 200, 255))
             draw_text(scr, "%d" % p.shield, 12, (120, 200, 255), (panel.x + 16, panel.y + 30), "midleft")
-        ui_panel(scr, pygame.Rect(sx(18), sy(16), sx(168), sy(46)))
-        draw_text(scr, "WAVE %d" % self.wave, 19, UI["cyan"], (sx(32), sy(24)), "midleft")
+        wx0 = sx(18) + bw + sx(14)
+        ui_panel(scr, pygame.Rect(wx0, sy(16), sx(168), sy(46)))
+        draw_text(scr, "WAVE %d" % self.wave, 19, UI["cyan"], (wx0 + sx(14), sy(24)), "midleft")
         rem = self.wave_total - self.kills
-        draw_text(scr, "LEFT %d" % rem if self.phase != "shop" else "SHOP", 15, UI["secondary"], (sx(32), sy(44)), "midleft")
+        draw_text(scr, "LEFT %d" % rem if self.phase != "shop" else "SHOP", 15, UI["secondary"], (wx0 + sx(14), sy(44)), "midleft")
         prog = clamp(1 - (self.phase_t / 1.8 if self.phase == "intro" else (self.kills / max(1, self.wave_total))), 0, 1)
-        ui_meter(scr, pygame.Rect(sx(120), sy(28), sx(56), sy(6)), prog)
-        draw_text(scr, "SCORE %d" % self.score, 22, UI["text"], (sx(200), sy(20)), "midleft")
+        ui_meter(scr, pygame.Rect(wx0 + sx(102), sy(28), sx(56), sy(6)), prog)
+        draw_text(scr, "SCORE %d" % self.score, 22, UI["text"], (wx0 + sx(182), sy(20)), "midleft")
         draw_text(scr, "%s x%.1f" % ("STREAK" if self.streak > 1 else "MULT", self.mult), 16,
-                  GOLD if self.streak > 1 else UI["secondary"], (sx(200), sy(44)), "midleft")
+                  GOLD if self.streak > 1 else UI["secondary"], (wx0 + sx(182), sy(44)), "midleft")
         bw2 = sx(128)
-        bar = pygame.Rect(W // 2 - bw2 // 2, sy(16), bw2, sy(40))
+        bar = pygame.Rect(W - sx(146), sy(16), bw2, sy(40))
         ui_panel(scr, bar)
         draw_text(scr, "COINS", 13, UI["secondary"], (bar.centerx, bar.y + 11), "center")
         draw_text(scr, "%d" % p.coins, 24, GOLD, (bar.centerx, bar.y + 27), "center")
-        cx = W // 2 - sx(150)
-        for i, wid in enumerate(WEAPON_ORDER):
+        n_weapons = sum(1 for wid in WEAPON_ORDER if wid in p.weapons)
+        cx = W - sx(18) - n_weapons * sx(62)
+        for i, wid in enumerate([w for w in WEAPON_ORDER if w in p.weapons]):
             if wid not in p.weapons:
                 continue
             lvl = p.weapons[wid]
-            r = pygame.Rect(cx + i * sx(62), sy(62), sx(54), sy(34))
+            r = pygame.Rect(cx + i * sx(62), H - sy(46), sx(54), sy(34))
             sel = p.weapon == wid
             ui_panel(scr, r, raised=sel, selected=sel)
             draw_text(scr, "%d" % (i + 1), 12, UI["secondary"] if not sel else UI["cyan"], (r.x + 6, r.y + 5), "topleft")
@@ -5781,7 +5795,7 @@ class Game:
             pygame.draw.rect(scr, UI["raised"], (r.x + 5, r.y + 25, 44, 5), border_radius=2)
             pygame.draw.rect(scr, WEAPONS[wid]["color"] if cool >= 1 else UI["border"], (r.x + 5, r.y + 25, int(44 * cool), 5), border_radius=2)
             draw_text(scr, "MK%d" % lvl, 12, GOLD if lvl >= WEAPON_MAX_LEVEL else UI["amber"], (r.right - 6, r.y + 5), "topright")
-        dx = sx(8)
+        dx = W - sx(18) - n_weapons * sx(62) - sx(210)
         for label, ratio, col in (("DASH", p.dash_charges + (1 - p.dash_reload / DASH_CD if p.dash_charges < p.dash_max_charges else 0), (80, 230, 255)),
                                    ("RAIL", p.rail_charge / 1.35, (255, 160, 80))):
             r = pygame.Rect(dx, H - sy(46), sx(92), sy(34))
@@ -5837,8 +5851,11 @@ class Game:
         scr.blit(self.dim, (0, 0))
         draw_text(scr, "PAUSED", 64, UI["text"], (W // 2, sy(120)), "center")
         labels = ("RESUME", "SETTINGS", "QUIT TO TITLE")
+        mx, my = self.mouse_pos
         for i, (rect, label) in enumerate(zip(self.pause_rects, labels)):
-            ui_button(scr, rect, label, i == self.pause_selected, primary=(i == 0), size=26)
+            hover = rect.collidepoint((mx, my))
+            ui_button(scr, rect, label, i == self.pause_selected, primary=(i == 0), size=26,
+                      hover=hover, pressed=hover and pygame.mouse.get_pressed()[0])
         draw_text(scr, "P RESUME   •   ARROWS/CLICK SELECT", 16, UI["secondary"], (W // 2, sy(540)), "center")
 
     def draw_shop(self, scr):
@@ -5887,8 +5904,11 @@ class Game:
         menu_panel = pygame.Rect(W // 2 - sx(220), sy(270), sx(440), sy(242))
         ui_panel(scr, menu_panel, raised=True)
         labels = ("START RUN", "HOW TO PLAY", self.audio_button_label(), "SETTINGS")
+        mx, my = self.mouse_pos
         for i, (rect, label) in enumerate(zip(self.title_rects, labels)):
-            ui_button(scr, rect, label, i == self.title_selected, primary=(i == 0), size=24)
+            hover = (not self.show_howto) and rect.collidepoint((mx, my))
+            ui_button(scr, rect, label, i == self.title_selected, primary=(i == 0), size=24,
+                      hover=hover, pressed=hover and pygame.mouse.get_pressed()[0])
         best = self.board.best()
         badge = pygame.Rect(W // 2 - sx(180), sy(554), sx(360), sy(42))
         ui_panel(scr, badge)
