@@ -315,6 +315,12 @@ BUILT / FIXED (2026-12-16)
   - Added test_input.py (10 checks): drives polled keyboard/mouse through the real loop with no auto-kill and no healing — ENTER starts a run, best-play bot clears wave 1 < 45 s and survives, held fire produces bullets, WASD/diagonal/30-vs-60-FPS distance, real SPACE keydown dashes, invulnerable player never enters solids or leaves bounds in all 5 arenas, enemies path around a wall to the player, a still player in a swarm dies into DEAD. All 14 suites pass; 40-enemy profile 7.65 ms mean / 8.82 p95; post-fix bot clears waves 1-4 (12-26 s each) and dies to the wave-5 Echo boss. Visible window and browser NOT RUN.
 ================================================================================
 
+--- ENTRY 51 : elite speed cap and viewer release gate -----------------------
+BUILT (2026-12-16)
+  - Fast elites no longer reach 1.32x player speed: ELITE_FAST_CAP=0.88x BAL_PLAYER_SPEED clamps them after the elite multiplier (owner request: below 90%); telegraphed Brute/Ravager charges keep their exemptions.
+  - F10 monster viewer is gated behind MONSTER_VIEWER_ENABLED (CONFIG); it MUST be flipped to False for any public/release build because it is a dev cheat (free spawns + invulnerability).
+  - test_input.py 21 checks still pass with both changes.
+
 --- ENTRY 50 : Part A playtest fixes (aim line, pause draw, monster viewer) --
 BUILT / FIXED (2026-12-16)
   - Laser sight rebuilt on Game.aim_ray(): origin is the VISIBLE muzzle (ground muzzle gy-BULLET_Z), direction muzzle->cursor (shoulder->cursor fallback when the cursor is nearer than the muzzle), end at min(wall raycast reach, cursor distance) with a wall-impact glow; fire() consumes the same aim_ray so line and bullets share origin and direction. Pixel-diff verified in 5 directions (up/down/left/right/diag): 77-93 px change on the line, 0 px beyond the cursor.
@@ -803,6 +809,8 @@ ENEMY_NAMES = {"crawler": "STALKER", "brute": "BRUTE", "spitter": "RANGER", "bom
                "ravager": "RAVAGER"}
 
 # Debug monster viewer (F10): spawn order shown in the panel.
+# MUST be False for any public/release build: dev-only cheat (spawns + invulnerability).
+MONSTER_VIEWER_ENABLED = True
 VIEWER_KINDS = ("crawler", "brute", "spitter", "bomber", "splitter", "shielder",
                 "phantom", "sniper", "ravager", "echo", "architect")
 
