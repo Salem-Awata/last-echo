@@ -315,6 +315,12 @@ BUILT / FIXED (2026-12-16)
   - Added test_input.py (10 checks): drives polled keyboard/mouse through the real loop with no auto-kill and no healing — ENTER starts a run, best-play bot clears wave 1 < 45 s and survives, held fire produces bullets, WASD/diagonal/30-vs-60-FPS distance, real SPACE keydown dashes, invulnerable player never enters solids or leaves bounds in all 5 arenas, enemies path around a wall to the player, a still player in a swarm dies into DEAD. All 14 suites pass; 40-enemy profile 7.65 ms mean / 8.82 p95; post-fix bot clears waves 1-4 (12-26 s each) and dies to the wave-5 Echo boss. Visible window and browser NOT RUN.
 ================================================================================
 
+--- ENTRY 55 : S4 Echo ghost player ability ----------------------------------
+BUILT (2026-12-17)
+  - New ECHO player ability (flag ECHO_ABILITY_ENABLED, separate from Echo enemies): records (t,x,y,aim,weapon) every frame plus a shot record in fire(), keeps a rolling 4.5 s buffer; E (rebindable keybinds['echo'], settings row 18) replays the last 4 s via the time-based Playback class (spec API: step returns all due frames so no shot is skipped) at 50% damage with a pale bullet tint; hitscan weapons are not replayed as ghost shots.
+  - Ghost: pulsing ring + aim draw under effects, HUD ECHO panel with key + 12 s cooldown fill + ACTIVE, taunt pulls up to 4 enemies that have lost sight of the player (their last-known position becomes the ghost; bosses/Echo enemies excluded), ghost shots respect MAX_BULLETS and walls, nothing picked up, shots never re-recorded; cleared on death/restart/arena change and frozen by pause (tick lives in update).
+  - test_auto_s4.py: 8 checks (identical shot count + path at 30/60/144 FPS, 50% damage, wall/cap respect, cooldown + bound key, taunt pulls lost crawlers, boss ignores taunt, restart/arena clears, HUD + 8-binding settings row draws). All 17 suites pass.
+
 --- ENTRY 54 : S3 directional damage indicator -------------------------------
 BUILT (2026-12-17)
   - Damage edge flash is now directional: hit_player records the attacker angle and the draw pass renders four screen-edge bands whose width and brightness scale with the attacker direction (the side the hit came from glows hardest); respects the reduce-flashes and flash settings; non-directional fallback kept for legacy paths.
@@ -472,6 +478,11 @@ MAX_SHIELD = 75
 COIN_LIFE = 5.0
 HEART_LIFE = 8.0
 SHOP_TIME = 5.0
+ECHO_ABILITY_ENABLED = True   # S4: player Echo ghost ability (dev flag)
+ECHO_ABILITY_WINDOW = 4.0     # seconds of recorded movement replayed
+ECHO_ABILITY_CD = 12.0        # cooldown between casts
+ECHO_GHOST_DMG = 0.5          # ghost shots deal 50% of the weapon's damage
+ECHO_GHOST_TAUNT = 3.0        # seconds the ghost pulls nearby lost enemies
 NAME_MAX = 12
 PLAYER_NAME_STORAGE_KEY = "last_echo_player_name_v1"
 PLAYER_ID_STORAGE_KEY = "last_echo_player_id_v1"
@@ -492,9 +503,28 @@ DEFAULT_SETTINGS = {
     "keybinds": {"move_up": pygame.K_w, "move_down": pygame.K_s,
                   "move_left": pygame.K_a, "move_right": pygame.K_d,
                   "dash": pygame.K_SPACE, "pause": pygame.K_p,
-                  "weapon_cycle": pygame.K_q},
+                  "weapon_cycle": pygame.K_q, "echo": pygame.K_e},
 }
 AIM_ASSIST_LABELS = ("OFF", "LOW", "MED", "HIGH")
+
+
+class Playback:
+    """Time-based frame replay (S4 Echo ghost). Frames: [(t, x, y, aim, weapon_or_None)]."""
+
+    def __init__(self, frames):
+        self.frames, self.t, self.i = frames, 0.0, 0
+
+    def step(self, dt):
+        """Return every frame that became due, so no shot is skipped."""
+        self.t += dt
+        start = self.i
+        while self.i < len(self.frames) and self.frames[self.i][0] <= self.t:
+            self.i += 1
+        return self.frames[start:self.i]
+
+    @property
+    def done(self):
+        return self.i >= len(self.frames)
 CROSSHAIR_STYLES = ("CROSS", "DOT", "RING", "DYNAMIC")
 KEY_LABELS = {pygame.K_w:"W",pygame.K_a:"A",pygame.K_s:"S",pygame.K_d:"D",
               pygame.K_UP:"UP",pygame.K_DOWN:"DOWN",pygame.K_LEFT:"LEFT",pygame.K_RIGHT:"RIGHT",
@@ -4001,6 +4031,9 @@ class Game:
         self.dead_t = 0.0
         self.move = (0.0, 0.0)
         self.history = []
+        self.echo_records = []
+        self.echo_ghost = None
+        self.echo_cd = 0.0
         self.dead_phase = "name"
         self.name_buf = ""
         self.profile_path = PLAYER_PROFILE_PATH
@@ -4045,6 +4078,9 @@ class Game:
         self.wave_dmg = 0.0
         self.player.reset()
         self.history = []
+        self.echo_records = []
+        self.echo_ghost = None
+        self.echo_cd = 0.0
         self.dead_phase = "name"
         self.name_buf = self.last_name
         self.reset_world()
@@ -4219,6 +4255,8 @@ class Game:
                     return
                 elif k == self.settings["keybinds"]["dash"]:
                     self.try_dash()
+                elif k == self.settings["keybinds"].get("echo", pygame.K_e):
+                    self.try_cast_echo()
                 elif self.phase == "shop":
                     nums = {pygame.K_1: 0, pygame.K_2: 1, pygame.K_3: 2,
                             pygame.K_KP1: 0, pygame.K_KP2: 1, pygame.K_KP3: 2}
@@ -4362,8 +4400,8 @@ class Game:
                       "Damage numbers", "Camera sway", "Show FPS", "Master volume",
                       "Effects volume", "Music volume", "Color-blind cues", "Reduce flashing",
                       "Laser sight", "Fullscreen", "Key bindings", "Reset defaults", "Back")
-    BINDING_NAMES = ("move_up", "move_down", "move_left", "move_right", "dash", "pause", "weapon_cycle")
-    BINDING_LABELS = ("UP", "DOWN", "LEFT", "RIGHT", "DASH", "PAUSE", "CYCLE")
+    BINDING_NAMES = ("move_up", "move_down", "move_left", "move_right", "dash", "pause", "weapon_cycle", "echo")
+    BINDING_LABELS = ("UP", "DOWN", "LEFT", "RIGHT", "DASH", "PAUSE", "CYCLE", "ECHO")
 
     def open_settings(self, origin):
         self.settings_open=True
@@ -4530,7 +4568,7 @@ class Game:
                 draw_text(scr,self.setting_value(row),19,UI["cyan"],(sx(845),y),"midright")
             elif row==18:
                 for i,(name,short) in enumerate(zip(self.BINDING_NAMES,self.BINDING_LABELS)):
-                    rect=pygame.Rect(sx(326)+i*sx(82),y-sy(10),sx(77),sy(21))
+                    rect=pygame.Rect(sx(326)+i*sx(72),y-sy(10),sx(67),sy(21))
                     active=self.rebinding_key==name
                     pygame.draw.rect(scr,UI["raised"] if active else UI["surface"],rect,border_radius=4)
                     pygame.draw.rect(scr,UI["amber"] if active else UI["border"],rect,1,border_radius=4)
@@ -4758,6 +4796,8 @@ class Game:
                     continue
                 self.bullets.append(Bullet(bx, by,
                     ca * w["speed"], sa * w["speed"], w["life"], dmg, w["color"], w["pierce"]))
+        if ECHO_ABILITY_ENABLED:
+            self.echo_records.append((self.t, p.x, p.y, p.aim, p.weapon))
         p.cool = w["cooldown"] / (p.rate_mult * (1.75 if p.overcharge_t > 0 else 1.0))
         p.muzzle = 0.09 if p.weapon == "beam" else 0.075
         p.muzzle_color = w["color"]
@@ -4962,6 +5002,8 @@ class Game:
         return not any(self._circle_hits_obstacle(x, y, r, ob) for x, y, r in points)
 
     def build_arena(self):
+        if ECHO_ABILITY_ENABLED:
+            self.echo_ghost = None  # ghost paths are invalid in a new arena
         if self.wave in (10, 20):
             index = 4  # dedicated Architect arena
         else:
@@ -5710,6 +5752,26 @@ class Game:
         self.history.append((p.x, p.y, p.aim, p.muzzle > 0, p.dash_t > 0))
         if len(self.history) > FPS * 12:
             del self.history[:len(self.history) - FPS * 12]
+        if ECHO_ABILITY_ENABLED:
+            self.echo_records.append((self.t, p.x, p.y, p.aim, None))
+            cutoff = self.t - (ECHO_ABILITY_WINDOW + 0.5)
+            while self.echo_records and self.echo_records[0][0] < cutoff:
+                del self.echo_records[0]
+            self.echo_cd = max(0.0, self.echo_cd - dt)
+            g = self.echo_ghost
+            if g is not None and g.get("pb") is not None:
+                for rec in g["pb"].step(dt):
+                    _, rx, ry, ra, rw = rec
+                    g["pos"] = (rx, ry)
+                    g["aim"] = ra
+                    if rw is not None:
+                        self.ghost_fire(g, rw)
+                g["taunt_tick"] = g.get("taunt_tick", 0.0) - dt
+                if g["taunt_tick"] <= 0.0:
+                    g["taunt_tick"] = 0.5
+                    self.echo_taunt(g)
+                if g["pb"].done:
+                    self.echo_ghost = None
 
     # ---- wave flow / shop
     def _telemetry(self, event, cause):
@@ -5753,6 +5815,51 @@ class Game:
         self.eshots = []
         self.beams = []
         self.shop_msg = ""
+
+    def try_cast_echo(self):
+        """S4 Echo ability: replay the last 4 s of the player's movement, aim and
+        shots as a ghost at 50% damage. 12 s cooldown, keybind 'echo'."""
+        if not ECHO_ABILITY_ENABLED:
+            return False
+        if (self.echo_cd > 0.0 or self.echo_ghost is not None or self.state != PLAY
+                or self.phase != "fight" or not self.player.alive or self.paused):
+            return False
+        frames = [r for r in self.echo_records if r[0] >= self.t - ECHO_ABILITY_WINDOW]
+        if len(frames) < 8:
+            self.add_text(self.player.x, self.player.y - 70, "NO MEMORY", UI["secondary"], 18)
+            return False
+        gx, gy = self.nearest_free(frames[0][1], frames[0][2], 14.0)
+        self.echo_ghost = {"pb": Playback(frames), "pos": (gx, gy), "aim": frames[0][3],
+                           "taunt_tick": 0.0}
+        self.echo_cd = ECHO_ABILITY_CD
+        self.sounds.play("ui_click")
+        return True
+
+    def ghost_fire(self, g, weapon):
+        w = WEAPONS.get(weapon)
+        if w is None or w["speed"] <= 0.0 or len(self.bullets) >= MAX_BULLETS:
+            return  # hitscan weapons (beam/arc/railgun) are not replayed as ghost shots
+        gx, gy = g["pos"]
+        ux, uy = math.cos(g["aim"]), math.sin(g["aim"])
+        mx, my = gx + ux * 20.0, gy + uy * 20.0
+        if self.raycast(gx, gy, mx, my, 3.0, "shot") is not None:
+            return  # wall hugged at record time: no shot through the wall now
+        pale = mix(w["color"], (150, 210, 255), 0.45)
+        self.bullets.append(Bullet(mx, my, ux * w["speed"], uy * w["speed"],
+                                   w["life"] * 0.8, w["damage"] * ECHO_GHOST_DMG, pale, 0))
+        self.burst(mx, my, BULLET_Z, pale, 3, 140, 2, 220, True, 0.18)
+
+    def echo_taunt(self, g):
+        """The ghost pulls enemies that have lost the player: their last-known
+        position becomes the ghost's position. Bosses and Echo enemies ignore it."""
+        gx, gy = g["pos"]
+        gx, gy = self.nearest_free(gx, gy, 14.0)
+        g["pos"] = (gx, gy)
+        cand = [e for e in self.enemies if not e.dead and e.kind not in ("echo", "architect")]
+        cand.sort(key=lambda e: (e.x - gx) ** 2 + (e.y - gy) ** 2)
+        for e in cand[:4]:
+            if math.hypot(e.x - gx, e.y - gy) < 420.0 and not getattr(e, "seen", False):
+                e.mem_x, e.mem_y, e.mem_t = gx, gy, max(e.mem_t, 1.5)
 
     def shop_card_rect(self, i):
         """One rectangle source for drawing AND clicking a shop card (S2)."""
@@ -6006,6 +6113,15 @@ class Game:
                     pygame.draw.line(cv, shade(lc, k), (sx + ux * a0, sy + uy * a0), (sx + ux * a1, sy + uy * a1), 1)
             if reach >= wall_reach - 1:
                 draw_glow(cv, sx + ux * reach, sy + uy * reach, shade(lc, .5), 7)
+        if ECHO_ABILITY_ENABLED and self.echo_ghost is not None:
+            gx, gy = self.echo_ghost["pos"]
+            pulse = 0.5 + 0.5 * math.sin(self.t * 8.0)
+            gcol = mix((120, 200, 255), UI["cyan"], 0.25 + 0.25 * pulse)
+            pygame.draw.circle(cv, gcol, (int(gx), int(gy - 14)), 13, 2)
+            pygame.draw.circle(cv, gcol, (int(gx), int(gy - 14)), 5)
+            ga = self.echo_ghost.get("aim", 0.0)
+            pygame.draw.line(cv, shade(gcol, 0.6), (int(gx), int(gy - 14)),
+                             (int(gx + math.cos(ga) * 30), int(gy - 14 + math.sin(ga) * 30)), 2)
         for bx0, by0, bx1, by1, life, col in self.beams:
             k = clamp(life / 0.1, 0, 1)
             pygame.draw.line(cv, shade(col, 0.5 * k), (bx0, by0), (bx1, by1), 11)
@@ -6115,6 +6231,19 @@ class Game:
         pygame.draw.rect(scr, UI["raised"], (rrect.x + 10, rrect.y + 26, rrect.w - 20, 9), border_radius=4)
         if rfrac > 0:
             pygame.draw.rect(scr, (255, 160, 80), (rrect.x + 10, rrect.y + 26, int((rrect.w - 20) * rfrac), 9), border_radius=4)
+        if ECHO_ABILITY_ENABLED:
+            erect = pygame.Rect(rrect.right + sx(12), drect.y, sx(150), sy(44))
+            ui_panel(scr, erect)
+            ekey = KEY_LABELS.get(self.settings["keybinds"].get("echo", pygame.K_e), "E")
+            draw_text(scr, "ECHO", 14, UI["secondary"], (erect.x + 10, erect.y + 13), "midleft")
+            draw_text(scr, ekey, 13, UI["secondary"], (erect.right - 10, erect.y + 13), "midright")
+            efrac = 1.0 - clamp(self.echo_cd / ECHO_ABILITY_CD, 0, 1)
+            pygame.draw.rect(scr, UI["raised"], (erect.x + 10, erect.y + 26, erect.w - 20, 9), border_radius=4)
+            ecol = UI["cyan"] if self.echo_ghost is not None else ((120, 200, 255) if efrac >= 1 else UI["border"])
+            if efrac > 0:
+                pygame.draw.rect(scr, ecol, (erect.x + 10, erect.y + 26, int((erect.w - 20) * efrac), 9), border_radius=4)
+            if self.echo_ghost is not None:
+                draw_text(scr, "ACTIVE", 13, UI["cyan"], (erect.centerx, erect.y + sy(39)), "center")
         if self.bonus_text:
             draw_text(scr, self.bonus_text, 30, GOLD, (W // 2, sy(96)), "center")
         b = self.boss_ref

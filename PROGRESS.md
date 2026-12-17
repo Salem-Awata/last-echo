@@ -10,6 +10,7 @@ Session start: 2026-12-17T06:04Z. Base HEAD: ec2a24c (vibe/aim-speed-wheel-73bcf
 | S1 stabilize | COMPLETE | auto/s1-stabilize | ec2a24c+ | tested (no display: cannot claim played/seen) |
 | S2 UI system | COMPLETE | auto/s1-stabilize (same stage branch) | see log | tested (screenshots committed, not viewable) |
 | S3 combat feel | COMPLETE | auto/s1-stabilize (same stage branch) | see log | tested |
+| S4 Echo ability | COMPLETE | auto/s1-stabilize (same stage branch) | see log | tested |
 
 ## S0 audit (06:04-06:06Z)
 
@@ -58,3 +59,11 @@ blocked (HTTP 403): "seen"/"played" labels are not claimable this session.
 - Directional damage indicator added (attacker-side edge band); reduce-flashes
   respected. Heavy-attack telegraph floors (>= 0.5 s) asserted in tests.
 - test_auto_s3.py 4 checks OK; input/b/s5 regression OK.
+
+## S4 Echo ability (06:33-06:52Z)
+
+- Playback-class ghost: 4 s replay of movement/aim/shots at 50% damage, 12 s
+  cooldown, rebindable E key, taunt pull for lost enemies, caps + walls
+  respected, cleared on death/restart/arena change, frozen on pause.
+- test_auto_s4.py 8 checks OK (incl. 30/60/144 FPS shot-count parity).
+- All 17 suites pass.
