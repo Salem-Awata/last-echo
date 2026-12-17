@@ -11,6 +11,7 @@ Session start: 2026-12-17T06:04Z. Base HEAD: ec2a24c (vibe/aim-speed-wheel-73bcf
 | S2 UI system | COMPLETE | auto/s1-stabilize (same stage branch) | see log | tested (screenshots committed, not viewable) |
 | S3 combat feel | COMPLETE | auto/s1-stabilize (same stage branch) | see log | tested |
 | S4 Echo ability | COMPLETE | auto/s1-stabilize (same stage branch) | see log | tested |
+| S5 weapons | COMPLETE | auto/s1-stabilize (same stage branch) | see log | tested |
 
 ## S0 audit (06:04-06:06Z)
 
@@ -67,3 +68,12 @@ blocked (HTTP 403): "seen"/"played" labels are not claimable this session.
   respected, cleared on death/restart/arena change, frozen on pause.
 - test_auto_s4.py 8 checks OK (incl. 30/60/144 FPS shot-count parity).
 - All 17 suites pass.
+
+## S5 weapons (COMPLETE, tested)
+- Audited all five existing weapons: data-driven, MK1-3, wheel + HUD generic; no duplicates needed.
+- Added Ricochet Rifle (ricochet dict, bounces=2, WEAPON_ORDER 6th, shop card base 16, shoot_ricochet sound).
+- Bullet.bounces reflection about raycast normal on OB_SOLID hits only; substep vector recomputed; cover/destructible/arena-boundary still kill. fire() sets bounces; ghost shots 0.
+- HUD slot_w = min(sx(74), (cw_-sx(24))/len(owned)) so 6 owned weapons fit the card.
+- test_auto_s5.py 8 checks; test_b weapon-order count updated 5->6 (deliberate, strengthened with ricochet asserts); all 18 suites OK.
+- Profile (headless, 40 enemies): 7.88 ms mean / 8.61 p95 (S4 was 7.77/8.70 - within noise).
+- NOT RUN: visible-window play, browser. Next: S6 passives+monsters (could), then S8/S9 (must).

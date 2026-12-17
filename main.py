@@ -315,6 +315,12 @@ BUILT / FIXED (2026-12-16)
   - Added test_input.py (10 checks): drives polled keyboard/mouse through the real loop with no auto-kill and no healing — ENTER starts a run, best-play bot clears wave 1 < 45 s and survives, held fire produces bullets, WASD/diagonal/30-vs-60-FPS distance, real SPACE keydown dashes, invulnerable player never enters solids or leaves bounds in all 5 arenas, enemies path around a wall to the player, a still player in a swarm dies into DEAD. All 14 suites pass; 40-enemy profile 7.65 ms mean / 8.82 p95; post-fix bot clears waves 1-4 (12-26 s each) and dies to the wave-5 Echo boss. Visible window and browser NOT RUN.
 ================================================================================
 
+--- ENTRY 56 : S5 Ricochet Rifle ----------------------------------------------
+BUILT (2026-12-17)
+  - Audited existing weapons (pistol/scatter/beam/arc/railgun all data-driven and tested); added ONE new weapon: ricochet dict in WEAPONS (cooldown .55, dmg 9, speed 760, bounces=2, magenta), appended to WEAPON_ORDER, shop card (base 16) and a shoot_ricochet SoundBank spec.
+  - Bullet gains bounces (default 0); on raycast wall hit with bounces>0 and kind in OB_SOLID the velocity reflects about the hit normal, the bullet is placed 3 px inside along the normal, substep vector is recomputed, and a wall_impact fires; cover/destructibles still end the shot and the arena-boundary check still kills bullets that leave the trapezoid. fire() assigns bounces from the weapon dict; ghost/echo shots keep 0 bounces.
+  - HUD weapon card slots now use slot_w = min(sx(74), (cw_ - sx(24)) / len(owned)) so six owned weapons fit; test_auto_s5.py: 8 checks (data shape, no-bounce default, reflect off solid wall without crossing, dies on third contact inside a two-wall corridor, cover does not reflect, shop_pick grants + selects it, HUD fits 6 slots, arena boundary still kills). test_b weapon-order count updated 5->6 deliberately; all 18 suites OK; profile 7.88 ms mean / 8.61 p95 at 40 enemies (headless).
+
 --- ENTRY 55 : S4 Echo ghost player ability ----------------------------------
 BUILT (2026-12-17)
   - New ECHO player ability (flag ECHO_ABILITY_ENABLED, separate from Echo enemies): records (t,x,y,aim,weapon) every frame plus a shot record in fire(), keeps a rolling 4.5 s buffer; E (rebindable keybinds['echo'], settings row 18) replays the last 4 s via the time-based Playback class (spec API: step returns all due frames so no shot is skipped) at 50% damage with a pale bullet tint; hitscan weapons are not replayed as ghost shots.
@@ -810,8 +816,11 @@ WEAPONS = {
                 spread=0.0, pierce=0, color=(80, 225, 255), recoil=24.0),
     "railgun": dict(name="Railgun", cooldown=0.78, damage=34.0, speed=0.0, life=0.0, pellets=1,
                     spread=0.0, pierce=99, color=(255, 205, 85), recoil=175.0),
+    # Ricochet: bank shots off walls (2 bounces); rewards corner play, weak in the open.
+    "ricochet": dict(name="Ricochet", cooldown=0.55, damage=9.0, speed=760.0, life=1.6, pellets=1,
+                     spread=0.03, pierce=0, color=(255, 120, 210), recoil=55.0, bounces=2),
 }
-WEAPON_ORDER = ("pistol", "scatter", "beam", "arc", "railgun")
+WEAPON_ORDER = ("pistol", "scatter", "beam", "arc", "railgun", "ricochet")
 WEAPON_MAX_LEVEL = 3
 
 # ------------------------------------------------------------- data: monsters
@@ -914,6 +923,7 @@ CARDS = [
     dict(id="beam", weapon="beam", name="BEAM", desc="Piercing energy line", base=18, color=(150, 100, 255)),
     dict(id="arc", weapon="arc", name="ARC", desc="Chains between nearby targets", base=19, color=(80, 225, 255)),
     dict(id="railgun", weapon="railgun", name="RAILGUN", desc="Charge and pierce the line", base=22, color=(255, 205, 85)),
+    dict(id="ricochet", weapon="ricochet", name="RICOCHET", desc="Bolts bounce off walls twice", base=16, color=(255, 120, 210)),
     dict(id="dash_blast", name="DASH BLAST", desc="Dashes damage nearby hostiles", base=16, color=(255, 105, 90)),
     dict(id="dash_charge", name="DASH CHARGE", desc="Store a second dash charge", base=18, color=(90, 205, 255)),
 ]
@@ -1294,6 +1304,7 @@ class SoundBank:
     SPECS = {
         "shoot_pistol":(760,420,.075,.24), "shoot_scatter":(260,100,.12,.32), "shoot_beam":(1050,330,.15,.22),
         "shoot_arc":(900,280,.19,.24), "shoot_railgun":(1350,90,.32,.34),
+        "shoot_ricochet":(640,520,.1,.24),
         "hit":(190,75,.085,.22), "kill":(430,880,.12,.23), "coin":(980,1540,.09,.20),
         "dash":(250,720,.15,.22), "hurt":(145,52,.22,.28), "bomber":(120,45,.42,.38),
         "boss_spawn":(92,48,.62,.34), "boss_phase":(180,980,.8,.36), "wave_clear":(420,920,.48,.25),
@@ -1722,6 +1733,7 @@ class Bullet:
     def __init__(self, x, y, vx, vy, life, dmg, color, pierce):
         self.x, self.y, self.vx, self.vy = x, y, vx, vy  # ground-plane position
         self.life, self.dmg, self.color, self.pierce = life, dmg, color, pierce
+        self.bounces = 0  # remaining wall bounces (ricochet only)
         self.dead = False
         self.hit = set()
 
@@ -1744,6 +1756,17 @@ class Bullet:
             nx_, ny_ = self.x + sx, self.y + sy
             hit = game.raycast(self.x, self.y, nx_, ny_, 2.0, "shot")
             if hit:
+                if self.bounces > 0 and hit[5][0] in OB_SOLID:
+                    nxm, nym = hit[3], hit[4]
+                    dot = self.vx * nxm + self.vy * nym
+                    self.vx -= 2.0 * dot * nxm
+                    self.vy -= 2.0 * dot * nym
+                    self.bounces -= 1
+                    self.x = hit[1] + nxm * 3.0
+                    self.y = hit[2] + nym * 3.0
+                    sx, sy = self.vx * dt / steps, self.vy * dt / steps
+                    game.wall_impact(hit[1], hit[2], nxm, nym, hit[5], 0.0, self.color)
+                    continue
                 self.impact(game, hit[1], hit[2], hit[3], hit[4], hit[5])
                 return
             mx_ = (self.x + nx_) * 0.5
@@ -4794,8 +4817,10 @@ class Game:
                 if hit is not None:
                     self.wall_impact(hit[1], hit[2], hit[3], hit[4], hit[5], 0.0, w["color"])
                     continue
-                self.bullets.append(Bullet(bx, by,
-                    ca * w["speed"], sa * w["speed"], w["life"], dmg, w["color"], w["pierce"]))
+                bu = Bullet(bx, by,
+                    ca * w["speed"], sa * w["speed"], w["life"], dmg, w["color"], w["pierce"])
+                bu.bounces = w.get("bounces", 0)
+                self.bullets.append(bu)
         if ECHO_ABILITY_ENABLED:
             self.echo_records.append((self.t, p.x, p.y, p.aim, p.weapon))
         p.cool = w["cooldown"] / (p.rate_mult * (1.75 if p.overcharge_t > 0 else 1.0))
@@ -6201,7 +6226,7 @@ class Game:
         if cool > 0.02:
             pygame.draw.arc(scr, WEAPONS[p.weapon]["color"], ring_r.inflate(-3, -3),
                             math.pi / 2, math.pi / 2 + cool * 2 * math.pi, 3)
-        slot_w = sx(74)
+        slot_w = min(sx(74), (cw_ - sx(24)) / max(1, len(owned)))
         for i, wid in enumerate(owned):
             sel = p.weapon == wid
             r = pygame.Rect(card.x + 12 + i * slot_w, card.y + ch_ - sy(26), slot_w - 6, sy(20))
