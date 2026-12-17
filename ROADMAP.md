@@ -8,8 +8,9 @@ a 1920x1080 window; native 1920x1080 works by changing only that constant but is
 the default because its frame time is 11.07 ms mean / 12.48 ms p95 vs 7.65/8.87 at
 1280x720). Layout scale S = W/960 (SY = H/640) drives the wider 16:9 arena, UI
 panels, fonts, sprites, caches and FX; gameplay distances stay in world units.
-Stage M gameplay-core rebuild (S1-S7) remains complete as of ENTRY 40. Snapshots:
-`main_backup_R.py`, `main_stage_R_1.py` ... `main_stage_R_4.py`. All eleven test
+Stage M gameplay-core rebuild (S1-S7) remains complete as of ENTRY 40. The old
+snapshot copies (`main_backup_R.py`, `main_stage_R_1.py` ... `main_stage_R_4.py`)
+were removed from the repository; recover them from git history if needed. All twenty test
 suites (incl. new `test_r.py`) pass headless with real pygame-ce 2.5.8; pygbag
 0.9.3 --build packs a clean main.py-only folder (server never started). Real
 visible-window, browser and itch checks remain owner-side (NOT RUN in sandbox).
@@ -59,11 +60,17 @@ visible-window, browser and itch checks remain owner-side (NOT RUN in sandbox).
 ## Files
 
 - `main.py` — the game (single file, see the MAP comment for section lines).
-- `main_backup_M.py` — pre-rebuild backup; `main_stage_M_S1..S6.py` stage snapshots.
 - `le_harness.py` — shared headless loader (real pygame-ce, SDL dummy).
-- `test_b.py`, `test_release.py`, `test_stage_a.py`, `test_stage_bc.py`,
-  `test_s1.py` ... `test_s5.py`, `test_s7.py`, `perf_profile.py` — checks.
-- `HANDOFF.md` — collaboration rules and run instructions.
+- Tests (20 suites, all green headless): `test_b.py`, `test_release.py`,
+  `test_stage_a.py`, `test_stage_bc.py`, `test_step1.py`, `test_step2.py`,
+  `test_r.py`, `test_s1.py` ... `test_s5.py`, `test_s7.py`,
+  `test_input.py`, `test_auto_s1.py` ... `test_auto_s6.py` — see
+  CONTRIBUTING.md for the coverage table.
+- Tools: `perf_profile.py`, `perf_s8.py`, `bot_s8.py` — performance profiles
+  and the balance/TTK probe bot.
+- Docs: `README.md`, `CONTRIBUTING.md`, `HANDOFF.md`, `PROGRESS.md`,
+  `docs/ARCHITECTURE.md`, `docs/BALANCE.md`.
+- Assets in repo: `audit/` (gameplay screenshots), `mockups/` (UI mockups A1/A2/A3).
 
 ## Done milestones (see AI HANDOFF LOG in main.py for detail)
 
