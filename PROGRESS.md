@@ -121,3 +121,11 @@ Seeded arenas not attempted; existing four layouts kept. Spec allows dropping
   first click as usual.
 - Full suite re-run: all 20 suites OK. main branch untouched (no merge, no
   force-push; work stays on auto/s1-stabilize).
+
+## Option B "EMBER SIGNAL" UI restyle (2026-12-17, post-S9)
+- Owner request: Option B (orange) is now the main design. Palette + chamfered
+  panels applied through the central UI dict / ui_panel / ui_button (ENTRY 59).
+- Player accent amber, credits teal, enemy shots + scatter remapped for
+  readability (red danger vs amber accent). Screens: audit/59_*_ember.png
+  (analysis 403 -> NOT SEEN by agent; constants + pixels verified instead).
+- All 20 suites OK.

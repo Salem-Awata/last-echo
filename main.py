@@ -315,6 +315,13 @@ BUILT / FIXED (2026-12-16)
   - Added test_input.py (10 checks): drives polled keyboard/mouse through the real loop with no auto-kill and no healing — ENTER starts a run, best-play bot clears wave 1 < 45 s and survives, held fire produces bullets, WASD/diagonal/30-vs-60-FPS distance, real SPACE keydown dashes, invulnerable player never enters solids or leaves bounds in all 5 arenas, enemies path around a wall to the player, a still player in a swarm dies into DEAD. All 14 suites pass; 40-enemy profile 7.65 ms mean / 8.82 p95; post-fix bot clears waves 1-4 (12-26 s each) and dies to the wave-5 Echo boss. Visible window and browser NOT RUN.
 ================================================================================
 
+--- ENTRY 59 : UI restyled to Option B "EMBER SIGNAL" --------------------------
+BUILT (2026-12-17)
+  - Palette swapped to the approved Option B mockups (mockups/make_mockups.py): background (10,10,12), warm panels (20,19,17)/(34,30,22), border (58,54,46), text (240,232,220), secondary (185,172,150); accent CYAN constant is now amber (255,179,71) for the player/panels/selection, GOLD is now teal (46,196,182) credits/rewards, danger (255,82,82), ok/teal (46,196,182), deep-ember UI["amber"] (200,90,40) selection bar; crosshair slot 2 teal; dash fill amber.
+  - ui_panel/ui_button now draw chamfered cut-corner polygons (chamfer_pts, cut = RADIUS) matching the B mockups; hover border warmed (150,140,110). Rects unchanged: click and drawing still share one rectangle.
+  - Readability remap forced by the amber accent: enemy shots (255,115,70) -> danger red (255,82,82); Scatter bullets (255,170,70) -> teal (46,196,182). Shield stays steel blue (120,200,255) as its own identity.
+  - Verified headless: accent/panel/teal constants sampled from a drawn HUD, chamfer corner pixel empty vs warm panel interior, warm-pixel dominance on the pause draw; screenshots audit/59_hud_ember.png, 59_pause_ember.png, 59_shop_ember.png, 59_title_ember.png committed (image analysis 403: NOT SEEN by the agent). All 20 suites OK.
+
 --- ENTRY 58 : S8 balance data and S9 release pass -----------------------------
 BUILT (2026-12-17)
   - bot_s8.py drives the REAL polled input path (patched pygame key/mouse, no auto-kill, no keep-alive): pistol vs Stalker TTK = 2 hits, moving kill 1.65 s; hit registration proven with a static target under clear LOS (an earlier 0-hit reading was a bot bug - it fed pygame.mouse.get_pos while the game polls game.mouse_pos). Invulnerable bot clears waves 1-4 (12.6/25.1/30.1/36.2 s, 0/20/6.6/75 dmg); a mortal bot dies on waves 2-4 because it cannot dodge. Balance change: NONE (HP already at baseline; weapons untouched; bosses unchanged).
@@ -602,21 +609,21 @@ def save_user_settings(settings):
     except Exception:
         return False
 
-CYAN = (0, 235, 255)
+CYAN = (255, 179, 71)  # Option B EMBER SIGNAL: amber player/accent (was cyan)
 MAGENTA = (255, 40, 160)
-GOLD = (255, 205, 70)
+GOLD = (46, 196, 182)  # Option B: teal credits/rewards (was gold)
 WHITE = (255, 255, 255)
 # Interface tokens are separate from arena, weapon, hazard and enemy colors.
 UI = {
-    "background": (10, 16, 28), "surface": (18, 28, 46),
-    "raised": (26, 40, 62), "border": (52, 78, 110),
-    "text": (235, 242, 250), "secondary": (130, 150, 175),
-    "cyan": (40, 215, 240), "amber": (255, 140, 60), "danger": (255, 92, 58),
-    "ok": (90, 220, 140),
+    "background": (10, 10, 12), "surface": (20, 19, 17),
+    "raised": (34, 30, 22), "border": (58, 54, 46),
+    "text": (240, 232, 220), "secondary": (185, 172, 150),
+    "cyan": (255, 179, 71), "amber": (200, 90, 40), "danger": (255, 82, 82),
+    "ok": (46, 196, 182), "teal": (46, 196, 182),
 }
 UI_SPACE = (4, 8, 12, 16, 24, 32)
 PAD, GAP, RADIUS = 16, 10, 8  # shared UI layout constants (S2 design system)
-CROSSHAIR_COLORS = (CYAN, (255, 220, 80), (255, 100, 170), WHITE)
+CROSSHAIR_COLORS = (CYAN, (46, 196, 182), (255, 100, 170), WHITE)
 
 TITLE, PLAY, DEAD = "title", "play", "dead"
 
@@ -788,10 +795,19 @@ def draw_text(surf, s, size, color, pos, anchor="topleft", shadow=True):
     return r
 
 
+def chamfer_pts(rect, cut=None):
+    """Cut-corner polygon for the Option B (Ember Signal) panel look."""
+    c = cut if cut is not None else RADIUS
+    x, y, r, b = rect.left, rect.top, rect.right, rect.bottom
+    return [(x + c, y), (r - c, y), (r, y + c), (r, b - c),
+            (r - c, b), (x + c, b), (x, b - c), (x, y + c)]
+
+
 def ui_panel(surf, rect, raised=False, selected=False):
-    pygame.draw.rect(surf, UI["surface"], rect, border_radius=RADIUS)
-    pygame.draw.rect(surf, UI["cyan"] if selected else UI["border"], rect,
-                     2 if selected else 1, border_radius=RADIUS)
+    pts = chamfer_pts(rect)
+    pygame.draw.polygon(surf, UI["surface"], pts)
+    pygame.draw.polygon(surf, UI["cyan"] if selected else UI["border"], pts,
+                        2 if selected else 1)
 
 
 def ui_button(surf, rect, label, selected=False, primary=False, size=27, hover=False, pressed=False):
@@ -800,11 +816,12 @@ def ui_button(surf, rect, label, selected=False, primary=False, size=27, hover=F
     border = UI["cyan"] if active else UI["border"]
     if hover and not active:
         fill = UI["raised"]
-        border = (90, 150, 190)
+        border = (150, 140, 110)
     if pressed and hover:
         fill = mix(UI["raised"], (0, 0, 0), 0.35)
-    pygame.draw.rect(surf, fill, rect, border_radius=RADIUS)
-    pygame.draw.rect(surf, border, rect, 2 if active else 1, border_radius=RADIUS)
+    pts = chamfer_pts(rect)
+    pygame.draw.polygon(surf, fill, pts)
+    pygame.draw.polygon(surf, border, pts, 2 if active else 1)
     if selected:
         pygame.draw.rect(surf, UI["amber"], (rect.x + 7, rect.y + 7, 3, rect.h - 14), border_radius=2)
     ty = rect.centery + (2 if pressed and hover else 0)
@@ -824,7 +841,7 @@ WEAPONS = {
     "pistol": dict(name="Pistol", cooldown=0.22, damage=10.0, speed=820.0, life=0.85, pellets=1,
                    spread=0.02, pierce=0, color=(0, 235, 255), recoil=40.0),
     "scatter": dict(name="Scatter", cooldown=0.62, damage=7.0, speed=700.0, life=0.55, pellets=6,
-                    spread=0.23, pierce=0, color=(255, 170, 70), recoil=105.0),
+                    spread=0.23, pierce=0, color=(46, 196, 182), recoil=105.0),
     "beam": dict(name="Beam", cooldown=0.48, damage=24.0, speed=0.0, life=0.0, pellets=1,
                  spread=0.0, pierce=99, color=(150, 100, 255), recoil=15.0),
     "arc": dict(name="Arc", cooldown=0.38, damage=19.0, speed=0.0, life=0.0, pellets=1,
@@ -1844,7 +1861,7 @@ class EnemyShot:
     def __init__(self, x, y, vx, vy, damage=9):
         self.x, self.y, self.vx, self.vy = x, y, vx, vy
         self.damage, self.r, self.life = damage, 7, 4.0
-        self.color, self.dead = (255, 115, 70), False
+        self.color, self.dead = (255, 82, 82), False  # danger red: amber is now the player accent
 
     def update(self, dt, game):
         dx, dy = self.vx * dt, self.vy * dt
@@ -6368,7 +6385,7 @@ class Game:
             px0 = drect.x + 10 + i * (pw + 6)
             pygame.draw.rect(scr, UI["raised"], (px0, drect.y + 26, pw, 9), border_radius=4)
             if frac > 0:
-                pygame.draw.rect(scr, (80, 230, 255), (px0, drect.y + 26, int(pw * frac), 9), border_radius=4)
+                pygame.draw.rect(scr, UI["cyan"], (px0, drect.y + 26, int(pw * frac), 9), border_radius=4)
         rrect = pygame.Rect(drect.right + sx(12), drect.y, sx(170), sy(44))
         ui_panel(scr, rrect)
         draw_text(scr, "RAIL", 14, UI["secondary"], (rrect.x + 10, rrect.y + 13), "midleft")
