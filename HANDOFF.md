@@ -155,3 +155,38 @@ Packaging: run `python -m pygbag --build` from a clean folder containing only ma
 - Wheel: up=previous / down=next owned weapon, wraps, one notch per step.
 - Boss balance unchanged (echo 420 / architect 620); a no-dodge bot cleared
   waves 1-4 in 21/24/31/29 s and died to the wave-5 Echo.
+
+## Part A playtest fixes (2026-12-16, vibe/aim-speed-wheel-73bcff)
+
+- Laser sight: rebuilt on Game.aim_ray(); drawn from the visible muzzle,
+  ends exactly at the crosshair (or the first wall, with an impact glow).
+  Bullets consume the same ray, so line and bullets share origin+direction.
+  Pixel-diff verified in 5 aim directions (77-93 px on-line, 0 px beyond).
+- Pause menu was never drawn (draw_pause existed but was not called from
+  Game.draw) and only showed 3 of 5 labels; both fixed and pixel-verified.
+  Settings and shop verified visible.
+- F10 debug monster viewer: panel with all 11 kinds (HP/SPD/DMG),
+  UP/DOWN or W/S to select, ENTER/SPACE to spawn (safe offset, caps
+  respected), F10/ESC to close; player invulnerable while open.
+- Screenshots in audit/ (18-24). Rendered-frame checks were pixel-metric
+  only; this session cannot display images.
+- All 14 suites pass (test_input.py now 21 checks). 40-enemy profile:
+  7.25 ms mean / 8.92 p95. pygbag --build packs clean. Visible window,
+  fullscreen and browser NOT RUN in this environment.
+
+## Part B Stage 1: HUD rebuild (2026-12-17, vibe/aim-speed-wheel-73bcff)
+
+- HUD implemented to mockups/A1_hud.png: integrity panel top-left, wave +
+  live ENEMIES count + labeled tick progress top-center, score/streak/coins
+  grouped top-right, weapon card bottom-right (name+MK, ammo, cooldown ring,
+  numbered slots), dash (with bound key) and rail (hold LMB) bottom-left,
+  pulsing cyan ground ring under the Warden.
+- Aim fix: the laser/bullet ray now starts at the DRAWN gun tip (shoulder
+  frame) instead of the ground muzzle, so steep-down aims no longer start at
+  the feet; wall reach is probed along the visual path and capped at the
+  crosshair, so the line stops exactly at the cursor or the first wall.
+- HUD ENEMIES = alive + pending (old "LEFT x" label removed).
+- Separation: hard solve at 0.95x radii + soft repel to 1.45x so packs spread.
+- All 14 suites pass (test_input.py 25 checks). Profile 7.88 ms mean /
+  8.57 p95. pygbag --build packs clean. Visible window / browser NOT RUN.
+- Screenshots: audit/25_hud_wave1.png, audit/26_hud_boss.png.

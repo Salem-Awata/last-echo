@@ -398,6 +398,188 @@ class SpeedCapTests(InputSimTestCase):
             self.assertGreater(e.speed, 0, "bosses keep their own speeds")
 
 
+class AimRayTests(InputSimTestCase):
+    def make_fight(self, seed):
+        game = make_game(seed)
+        game.new_run()
+        game.state = PLAY
+        game.phase, game.phase_t = "fight", 9999.0
+        game.enemies = []
+        game.spawn_queue, game.spawn_timer = [], 9999.0
+        game.obstacles = []
+        game.nav.dirty = True
+        game.shake = 0.0
+        return game
+
+    def test_laser_and_bullets_share_origin_and_direction(self):
+        game = self.make_fight(71)
+        p = game.player
+        cx, cy = p.x + 300, p.y - 120
+        game.mouse_pos = (int(cx), int(cy))
+        p.aim = math.atan2(cy - (p.y - ns_shoulder_y(p)), cx - p.x)
+        gx, gy, sx, sy, ux, uy, wall_reach = game.aim_ray()
+        L = NS["GUN_LEN"]["pistol"]
+        self.assertAlmostEqual(gx, p.x + math.cos(p.aim) * L, delta=0.5)
+        self.assertAlmostEqual(sy, gy - NS["BULLET_Z"], delta=0.5)
+        cross = (cx - sx) * uy - (cy - sy) * ux
+        self.assertAlmostEqual(cross, 0.0, delta=1.0,
+                               msg="aim ray must pass through the crosshair")
+
+    def test_laser_ends_exactly_at_the_crosshair(self):
+        game = self.make_fight(73)
+        p = game.player
+        cx, cy = int(p.x + 300), int(p.y - 60)
+        game.mouse_pos = (cx, cy)
+        p.aim = math.atan2(cy - (p.y - ns_shoulder_y(p)), cx - p.x)
+        game.settings["laser_sight"] = False
+        game.draw(); off = game.screen.copy()
+        game.settings["laser_sight"] = True
+        game.draw(); on = game.screen.copy()
+        def diff(x0, y0, x1, y1):
+            tot = 0
+            for i in range(60):
+                f = i / 59.0
+                px, py = int(x0 + (x1 - x0) * f), int(y0 + (y1 - y0) * f)
+                d = 0
+                for ddx in (-1, 0, 1):
+                    for ddy in (-1, 0, 1):
+                        a = off.get_at((px + ddx, py + ddy))
+                        b = on.get_at((px + ddx, py + ddy))
+                        d = max(d, sum(abs(a[k] - b[k]) for k in range(3)))
+                tot += 1 if d > 60 else 0
+            return tot
+        gx, gy, sx, sy, ux, uy, wall_reach = game.aim_ray()
+        on_line = diff(sx, sy, cx, cy)
+        beyond = diff(cx + 6, cy, cx + 120, cy)
+        self.assertGreater(on_line, 25, "laser must be drawn muzzle -> crosshair")
+        self.assertLess(beyond, 5, "nothing may be drawn past the crosshair")
+
+    def test_pause_menu_is_actually_drawn(self):
+        game = self.make_fight(75)
+        game.paused = True
+        game.draw()
+        img = game.screen
+        n = 0
+        for r in game.pause_rects:
+            for x in range(r.x, r.x + r.w, 6):
+                for y in range(r.y, r.y + r.h, 4):
+                    px = img.get_at((x, y))
+                    if max(px[0], px[1], px[2]) > 110:
+                        n += 1
+        self.assertGreater(n, 100, "pause buttons must be visible when paused")
+
+    def test_monster_viewer_spawns_and_grants_invulnerability(self):
+        game = self.make_fight(77)
+        p = game.player
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F10, mod=0))
+        self.frame(game, draw=False)
+        self.assertTrue(game.monster_viewer, "F10 must open the monster viewer")
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_DOWN, mod=0))
+        self.frame(game, draw=False)
+        self.assertEqual(game.viewer_sel, 1)
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN, mod=0))
+        self.frame(game, draw=False)
+        self.assertEqual(len(game.enemies), 1, "ENTER must spawn the selected kind")
+        self.assertEqual(game.enemies[0].kind, NS["VIEWER_KINDS"][1])
+        p.inv = 0.0
+        self.frame(game, draw=False)
+        self.assertGreater(p.inv, 0.0, "viewer must keep the player invulnerable")
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F10, mod=0))
+        self.frame(game, draw=False)
+        self.assertFalse(game.monster_viewer, "F10 must close the viewer")
+
+
+class Stage1Tests(InputSimTestCase):
+    def make_fight(self, seed):
+        game = make_game(seed)
+        game.new_run()
+        game.state = PLAY
+        game.phase, game.phase_t = "fight", 9999.0
+        game.enemies = []
+        game.spawn_queue, game.spawn_timer = [], 9999.0
+        game.shake = 0.0
+        return game
+
+    def test_hud_draws_wave1_and_boss_without_left_label(self):
+        game = self.make_fight(81)
+        game.player.weapons["pistol"] = 3  # long name: PISTOL MK3
+        game.draw()
+        keys = [k[0] for k in NS["_text_cache"]]
+        self.assertTrue(any(k.startswith("ENEMIES ") for k in keys), "HUD must show an ENEMIES count")
+        self.assertFalse(any(k.startswith("LEFT ") for k in keys), "old LEFT label must be gone")
+        self.assertFalse(any(k.startswith("FPS ") for k in keys), "debug line must be hidden by default")
+        game.enemies = []
+        game.wave, game.phase = 10, "intro"
+        bx, by = NS["clamp_arena"](game.player.x + 420, game.player.y, 30)
+        game.boss_ref = NS["Enemy"]("architect", bx, by, 10)
+        NS_cache = NS["_text_cache"]
+        NS_cache.clear()
+        game.draw()
+        keys = [k[0] for k in NS_cache]
+        self.assertTrue(any("THE ARCHITECT" in k for k in keys), "boss bar must draw on wave 10")
+
+    def test_hud_enemies_label_matches_alive_plus_pending(self):
+        game = self.make_fight(83)
+        for i in range(3):
+            game.spawn_enemy_at = None
+            px, py = NS["clamp_arena"](game.player.x + 300 + i * 40, game.player.y, 14)
+            e = NS["Enemy"]("crawler", px, py, game.wave)
+            e.x, e.y = NS["clamp_arena"](e.x, e.y, e.r)
+            game.enemies.append(e)
+        game.spawn_queue = ["crawler", "crawler"]
+        NS_cache = NS["_text_cache"]
+        NS_cache.clear()
+        game.draw()
+        keys = [k[0] for k in NS_cache]
+        self.assertIn("ENEMIES 5", keys, "HUD must count 3 alive + 2 pending")
+
+    def test_laser_starts_at_the_gun_not_the_feet(self):
+        game = self.make_fight(85)
+        pl = game.player
+        cx, cy = int(pl.x + 40), int(pl.y + 300)
+        game.mouse_pos = (cx, cy)
+        pl.aim = math.atan2(cy - (pl.y - ns_shoulder_y(pl)), cx - pl.x)
+        gx, gy, sx, sy, ux, uy, wall_reach = game.aim_ray()
+        self.assertLess(sy, pl.y + 4, "laser origin must be at the drawn gun tip, not below the feet")
+        self.assertAlmostEqual(gx, sx, delta=0.5)
+        self.assertAlmostEqual(gy, sy + NS["BULLET_Z"], delta=0.5)
+        game.settings["laser_sight"] = False
+        game.draw(); off = game.screen.copy()
+        game.settings["laser_sight"] = True
+        game.draw(); on = game.screen.copy()
+        beyond = 0
+        for i in range(60):
+            px = cx + 6 + int(114 * i / 59.0)
+            d = 0
+            for ddx in (-1, 0, 1):
+                for ddy in (-1, 0, 1):
+                    a = off.get_at((px, cy + ddy)); b = on.get_at((px, cy + ddy))
+                    d = max(d, sum(abs(a[k] - b[k]) for k in range(3)))
+            beyond += 1 if d > 60 else 0
+        self.assertLess(beyond, 5, "nothing may be drawn past the crosshair on a steep-down aim")
+
+    def test_separation_spreads_stacked_enemies(self):
+        game = self.make_fight(87)
+        pl = game.player
+        game.enemies = []
+        for i in range(6):
+            px, py = NS["clamp_arena"](pl.x + 320, pl.y + 40, 14)
+            e = NS["Enemy"]("crawler", px, py, game.wave)
+            game.enemies.append(e)
+        for _ in range(180):
+            self.frame(game, draw=False)
+        mind = 1e9
+        for i in range(len(game.enemies)):
+            for j in range(i + 1, len(game.enemies)):
+                a, b = game.enemies[i], game.enemies[j]
+                mind = min(mind, math.hypot(a.x - b.x, a.y - b.y) / (a.r + b.r))
+        self.assertGreater(mind, 0.8, "separation must keep stacked enemies apart")
+
+
+def ns_shoulder_y(p):
+    return p.y - NS["SHOULDER_DY"]
+
+
 class DeathTests(InputSimTestCase):
     def test_standing_still_against_a_swarm_dies_into_the_dead_state(self):
         game = make_game(41)

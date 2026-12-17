@@ -315,6 +315,27 @@ BUILT / FIXED (2026-12-16)
   - Added test_input.py (10 checks): drives polled keyboard/mouse through the real loop with no auto-kill and no healing — ENTER starts a run, best-play bot clears wave 1 < 45 s and survives, held fire produces bullets, WASD/diagonal/30-vs-60-FPS distance, real SPACE keydown dashes, invulnerable player never enters solids or leaves bounds in all 5 arenas, enemies path around a wall to the player, a still player in a swarm dies into DEAD. All 14 suites pass; 40-enemy profile 7.65 ms mean / 8.82 p95; post-fix bot clears waves 1-4 (12-26 s each) and dies to the wave-5 Echo boss. Visible window and browser NOT RUN.
 ================================================================================
 
+--- ENTRY 52 : Stage 1 HUD rebuild, aim-line origin, separation --------------
+BUILT / FIXED (2026-12-17)
+  - HUD rebuilt to mockups/A1_hud.png: INTEGRITY panel top-left (green bar, red damage trail, segment ticks, shield meter), WAVE + live ENEMIES count + labeled 14-segment progress bar top-center, SCORE/STREAK/coins-in-one-panel top-right (yellow diamond), weapon card bottom-right (name+MK, AMMO INF, cooldown ring, numbered slots showing owned weapons, name auto-shrinks so PISTOL MK3 / RAILGUN MK3 always fit), DASH (with its bound key) and RAIL HOLD LMB bottom-left; pulsing cyan ground ring under the Warden.
+  - Laser/bullet origin root cause fixed: aim_ray now lives in the SHOULDER frame — (sx,sy) is the DRAWN gun tip (shoulder + aim*gun length, identical math to draw_gun), bullets spawn at its ground projection (tip y + BULLET_Z), and wall reach is probed along the VISUAL path (solid_at at BULLET_Z below the ray, 8 px march + 5-step bisection) capped at the cursor distance, so the line starts at the gun and ends exactly at the crosshair even on steep-down aims.
+  - ENEMIES label now shows alive + pending (old LEFT x could contradict the debug count); separation widened: hard solve at 0.95x radii plus a 1.45x soft repel (0.16 factor) so stacked packs spread instead of clumping.
+  - test_input.py grown to 25 checks (HUD labels/no LEFT/no FPS by default, ENEMIES=alive+pending, laser origin above the feet and nothing past the crosshair on a steep-down aim, stacked-enemy separation spread). All 14 suites pass; profile 7.88 ms mean / 8.57 p95; pygbag --build packs clean. Visible window, fullscreen and browser NOT RUN; screenshots audit/25_hud_wave1.png + 26_hud_boss.png committed for owner review.
+
+--- ENTRY 51 : elite speed cap and viewer release gate -----------------------
+BUILT (2026-12-16)
+  - Fast elites no longer reach 1.32x player speed: ELITE_FAST_CAP=0.88x BAL_PLAYER_SPEED clamps them after the elite multiplier (owner request: below 90%); telegraphed Brute/Ravager charges keep their exemptions.
+  - F10 monster viewer is gated behind MONSTER_VIEWER_ENABLED (CONFIG); it MUST be flipped to False for any public/release build because it is a dev cheat (free spawns + invulnerability).
+  - test_input.py 21 checks still pass with both changes.
+
+--- ENTRY 50 : Part A playtest fixes (aim line, pause draw, monster viewer) --
+BUILT / FIXED (2026-12-16)
+  - Laser sight rebuilt on Game.aim_ray(): origin is the VISIBLE muzzle (ground muzzle gy-BULLET_Z), direction muzzle->cursor (shoulder->cursor fallback when the cursor is nearer than the muzzle), end at min(wall raycast reach, cursor distance) with a wall-impact glow; fire() consumes the same aim_ray so line and bullets share origin and direction. Pixel-diff verified in 5 directions (up/down/left/right/diag): 77-93 px change on the line, 0 px beyond the cursor.
+  - Pause menu invisible root cause: Game.draw() never called draw_pause(); it now draws when paused and not in settings, and its labels match the 5 pause_action entries (RESUME/RESTART/SOUND/SETTINGS/QUIT TO TITLE) so every clickable button is visible. Settings and shop verified bright (998/1199 button px).
+  - F10 debug monster viewer (PLAY only, not in shop): opens a panel listing all 11 kinds with HP/SPD/DMG, UP/DOWN or W/S select, ENTER/SPACE spawns at a safe offset with clamp+nearest_free under MAX_ENEMIES, F10/ESC closes; the player stays invulnerable (inv>=0.12 s each frame) while it is open. Screenshots committed in audit/ (18-24) for the owner; this session cannot render images (analysis tool 403) so visual claims are pixel-metric only.
+  - test_input.py grown to 21 checks: laser/bullet shared geometry, laser ends exactly at the crosshair (pixel diff), pause buttons visible, viewer open/select/spawn/invuln/close. All 14 suites pass; 40-enemy profile 7.25 ms mean / 8.92 p95; pygbag --build packs clean (no server started). Visible window, fullscreen and browser NOT RUN.
+================================================================================
+
 --- ENTRY 49 : aim convergence, speed cap, mouse wheel -----------------------
 BUILT / FIXED (2026-12-16)
   - Fixed projectile aim: bullets spawned at the muzzle but travelled along the shoulder->cursor angle, so shots visibly landed low (at the legs); they now spawn at the visible muzzle (ground projection, drawn BULLET_Z up) and travel muzzle->cursor, converging within 1 px at 300 px (was ~120 px low). Cursor closer than the muzzle falls back to the shoulder->cursor direction (never backwards through the player); wall-hug raycast still kills the shot at the surface.
@@ -759,8 +780,11 @@ BAL_PLAYER_SPEED = 235.0
 BAL_WAVE_BUDGETS = (6, 8, 12, 15, 12, 20, 24, 28, 20)  # waves 1-9; 5 and 9 are breathers; 10 is the boss
 # Ordinary pursuit speed is capped at ENEMY_SPEED_CAP (~75% of the player) AFTER the
 # wave multiplier (was 1+0.035/wave up to x1.9, pushing crawlers past 100% player speed
-# by wave 3). Telegraphed charges and the yellow "fast" elite may exceed the cap.
+# by wave 3). Telegraphed charges may exceed the cap; the yellow "fast" elite is
+# separately clamped to ELITE_FAST_CAP (below 90% of player speed).
 ENEMY_SPEED_CAP = 0.75 * BAL_PLAYER_SPEED
+# Fast elites may exceed the ordinary cap but must stay below 90% of player speed.
+ELITE_FAST_CAP = 0.88 * BAL_PLAYER_SPEED
 ENEMY_DEFS = {
     "crawler": dict(hp=14.0, speed=0.90 * BAL_PLAYER_SPEED, radius=11, hh=10, damage=10, points=10,
                     coins=1, extra_coin=0.25, heart=0.03, kb=1.0),
@@ -790,6 +814,12 @@ ENEMY_NAMES = {"crawler": "STALKER", "brute": "BRUTE", "spitter": "RANGER", "bom
                "splitter": "SPLITTER", "shielder": "SHIELDER", "phantom": "PHANTOM",
                "sniper": "MARKSMAN", "echo": "THE ECHO", "architect": "THE ARCHITECT",
                "ravager": "RAVAGER"}
+
+# Debug monster viewer (F10): spawn order shown in the panel.
+# MUST be False for any public/release build: dev-only cheat (spawns + invulnerability).
+MONSTER_VIEWER_ENABLED = True
+VIEWER_KINDS = ("crawler", "brute", "spitter", "bomber", "splitter", "shielder",
+                "phantom", "sniper", "ravager", "echo", "architect")
 
 # Display names for the HUD and field guide; ids stay stable for tests and balance.
 ENEMY_NAMES = {"crawler": "STALKER", "brute": "BRUTE", "spitter": "RANGER",
@@ -2915,6 +2945,10 @@ class Player:
         bob = abs(math.sin(self.anim * 10)) * 2 if self.moving else math.sin(t * 2.2) * 1.0
         by = y - bob
 
+        ring_col = (70 + int(25 * (0.5 + 0.5 * math.sin(t * 3.0))), 205, 255)
+        pygame.draw.ellipse(surf, ring_col,
+                            (x - int(self.R * 1.7), y - int(self.R * 0.85),
+                             int(self.R * 3.4), int(self.R * 1.7)), 2)
         gun = lambda: self.draw_gun(surf, x, y)
 
         if _warden_sprite_cache and not getattr(self, "_cache_build", False):
@@ -3877,6 +3911,8 @@ class Game:
         self.hud_hp = self.hud_hp_trail = 1.0
         self.title_rects = [pygame.Rect(W // 2 - sx(170), sy(320) + i * sy(48), sx(340), sy(42)) for i in range(4)]
         self.pause_rects = [pygame.Rect(W // 2 - sx(190), sy(226) + i * sy(54), sx(380), sy(44)) for i in range(5)]
+        self.monster_viewer = False
+        self.viewer_sel = 0
         self.settings_open = False
         self.settings_origin = "title"
         self.settings_selected = 0
@@ -3987,6 +4023,8 @@ class Game:
         self.build_arena()
 
     def new_run(self):
+        self.monster_viewer = False
+        self.viewer_sel = 0
         self.director = Director()
         self.wave_log = []
         self.wave_t0 = self.t
@@ -4107,6 +4145,20 @@ class Game:
             if k == pygame.K_F3:
                 self.debug = not self.debug
                 return
+            if getattr(self, "monster_viewer", False) and self.state == PLAY:
+                if k in (pygame.K_UP, pygame.K_w):
+                    self.viewer_sel = (self.viewer_sel - 1) % len(VIEWER_KINDS)
+                elif k in (pygame.K_DOWN, pygame.K_s):
+                    self.viewer_sel = (self.viewer_sel + 1) % len(VIEWER_KINDS)
+                elif k in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
+                    self._viewer_spawn()
+                elif k in (pygame.K_F10, pygame.K_ESCAPE):
+                    self.monster_viewer = False
+                return
+            if k == pygame.K_F10 and MONSTER_VIEWER_ENABLED and self.state == PLAY and self.phase != "shop":
+                self.monster_viewer = True
+                self.viewer_sel = 0
+                return
             if k == pygame.K_F9 and self.state == PLAY and self.phase not in ("shop",):
                 self.enemies = []
                 self.bullets = []
@@ -4225,6 +4277,37 @@ class Game:
             self._toggle_audio_from_menu()
         elif index == 3:
             self.open_settings("title")
+
+    def _viewer_spawn(self):
+        """Debug monster viewer: spawn the selected kind at a safe offset."""
+        if len(self.enemies) >= MAX_ENEMIES:
+            self.add_text(self.player.x, self.player.y - 90, "ENEMY CAP", (255, 90, 90), 18)
+            return
+        kind = VIEWER_KINDS[self.viewer_sel]
+        p = self.player
+        ang = random.uniform(0.0, TAU)
+        x, y = clamp_arena(p.x + math.cos(ang) * 190.0, p.y + math.sin(ang) * 190.0, 20.0)
+        x, y = self.nearest_free(x, y, 20.0)
+        self.enemies.append(Enemy(kind, x, y, self.wave))
+        self.add_text(p.x, p.y - 90, ENEMY_NAMES.get(kind, kind), (120, 255, 170), 20)
+        self.sounds.play("ui_click")
+
+    def draw_monster_viewer(self, scr):
+        scr.blit(self.dim, (0, 0))
+        draw_text(scr, "MONSTER VIEWER", 40, (120, 255, 170), (W // 2, sy(56)), "center")
+        draw_text(scr, "UP/DOWN SELECT   ENTER SPAWN   F10 CLOSE   YOU ARE INVULNERABLE",
+                  16, UI["secondary"], (W // 2, sy(98)), "center")
+        for i, kind in enumerate(VIEWER_KINDS):
+            y = sy(132) + i * sy(40)
+            sel = i == self.viewer_sel
+            if sel:
+                pygame.draw.rect(scr, (30, 60, 52), (W // 2 - sx(260), y - sy(16), sx(520), sy(34)))
+            d = ENEMY_DEFS[kind]
+            draw_text(scr, ENEMY_NAMES.get(kind, kind), 22 if sel else 18,
+                      (255, 255, 255) if sel else UI["secondary"], (W // 2 - sx(240), y))
+            draw_text(scr, "HP %.0f  SPD %.0f  DMG %.0f" % (d["hp"], d["speed"], d["damage"]),
+                      18 if sel else 15, UI["secondary"] if sel else (110, 130, 150),
+                      (W // 2 + sx(240), y), "midright")
 
     def pause_action(self, index):
         self.sounds.play("ui_click")
@@ -4517,6 +4600,54 @@ class Game:
     def price(self, card):
         return max(1, int(card["base"] * (1 + 0.10 * (self.wave - 1)) * (1.25 ** self.bought[card["id"]]) + 0.5))
 
+    def aim_ray(self):
+        """Single geometry source for projectile fire AND the laser sight.
+        Returns (gx, gy, sx, sy, ux, uy, wall_reach). The ray lives in the
+        SHOULDER frame so it starts exactly at the DRAWN gun tip: (sx, sy) is
+        the visible muzzle = shoulder + aim * gun length (same math as
+        Player.draw_gun), (gx, gy) is the ground spawn point under it for
+        bullets, (ux, uy) the unit direction from the tip to the cursor
+        (falling back to shoulder->cursor when the cursor is closer than the
+        muzzle, and to p.aim when degenerate). wall_reach is the distance along
+        the VISUAL path until a solid footprint blocks it (probed at
+        BULLET_Z below the ray, i.e. the bullet's ground line), capped at the
+        cursor distance because the laser never draws past the crosshair."""
+        p = self.player
+        L = GUN_LEN.get(p.weapon, 24)
+        ca, sa = math.cos(p.aim), math.sin(p.aim)
+        sx, sy = p.x + ca * L, (p.y - SHOULDER_DY) + sa * L
+        gx, gy = sx, sy + BULLET_Z
+        mx, my = self.mouse_pos
+        cdx, cdy = mx - p.x, my - (p.y - SHOULDER_DY)
+        if math.hypot(cdx, cdy) < L - 2:
+            dx, dy = cdx, cdy
+        else:
+            dx, dy = mx - sx, my - sy
+        if math.hypot(dx, dy) < 4:
+            dx, dy = ca, sa
+        dl = math.hypot(dx, dy) or 1.0
+        ux, uy = dx / dl, dy / dl
+        cursor_d = math.hypot(mx - sx, my - sy)
+        limit = max(cursor_d, L + 40.0)
+        wall_reach = limit
+        step = 8.0
+        px, py, dist = sx, sy, 0.0
+        while dist < limit:
+            d = min(step, limit - dist)
+            nx, ny = px + ux * d, py + uy * d
+            if self.solid_at(nx, ny + BULLET_Z, 2.0):
+                lo, hi = 0.0, d
+                for _ in range(5):
+                    mid = (lo + hi) * 0.5
+                    if self.solid_at(px + ux * mid, py + uy * mid + BULLET_Z, 2.0):
+                        hi = mid
+                    else:
+                        lo = mid
+                wall_reach = dist + hi
+                break
+            px, py, dist = nx, ny, dist + d
+        return gx, gy, sx, sy, ux, uy, wall_reach
+
     def muzzle_origin(self):
         """Ground-plane muzzle point (the shoulder gun's ground projection); if a
         wall is hugged at point blank the shot origin (and impact) is clamped to
@@ -4589,19 +4720,8 @@ class Game:
                 last=end;current=end;angle=math.atan2(end[1]-(p.y-SHOULDER_DY),end[0]-p.x)
         else:
             pellets = w["pellets"] + (level - 1 if p.weapon == "scatter" else 0)
-            L = GUN_LEN.get(p.weapon, 24)
-            gx, gy = p.x + math.cos(p.aim) * L, p.y + math.sin(p.aim) * L  # ground muzzle
-            sx, sy = gx, gy - BULLET_Z                                     # visible muzzle
-            cdx, cdy = self.mouse_pos[0] - (p.x), self.mouse_pos[1] - (p.y - SHOULDER_DY)
-            if math.hypot(cdx, cdy) < L - 2:
-                # cursor closer than the muzzle: travel along shoulder->cursor instead
-                # of backwards past the player
-                dx, dy = cdx, cdy
-            else:
-                dx, dy = self.mouse_pos[0] - sx, self.mouse_pos[1] - sy
-            if math.hypot(dx, dy) < 4:
-                dx, dy = math.cos(p.aim), math.sin(p.aim)
-            base_a = math.atan2(dy, dx)
+            gx, gy, sx, sy, ux, uy, wall_reach = self.aim_ray()
+            base_a = math.atan2(uy, ux)
             for _ in range(pellets):
                 if len(self.bullets) >= MAX_BULLETS:
                     break
@@ -5301,7 +5421,8 @@ class Game:
                 if self.wave >= 8 and kind not in ("echo", "architect") and random.random() < 0.14:
                     enemy.elite = random.choice(("fast", "armored", "explosive", "vampiric"))
                     enemy.elite_color = {"fast":(255,235,80),"armored":(100,190,255),"explosive":(255,100,60),"vampiric":(200,70,255)}[enemy.elite]
-                    if enemy.elite == "fast": enemy.speed *= 1.32
+                    if enemy.elite == "fast":
+                        enemy.speed = min(enemy.speed * 1.32, ELITE_FAST_CAP)
                     elif enemy.elite == "armored": enemy.maxhp *= 1.5; enemy.hp = enemy.maxhp
                     enemy.d = dict(enemy.d, coins=enemy.d["coins"]+2)
                 self.enemies.append(enemy)
@@ -5410,11 +5531,13 @@ class Game:
                             if b is a or b.dead or b.kind == "echo":
                                 continue
                             dx, dy = b.x - a.x, b.y - a.y
-                            mr = (a.r + b.r) * 0.75
+                            mr = (a.r + b.r) * 0.95
+                            soft = (a.r + b.r) * 1.45
                             d2 = dx * dx + dy * dy
-                            if d2 < mr * mr and d2 > 0.01:
+                            if d2 < soft * soft and d2 > 0.01:
                                 d = math.sqrt(d2)
-                                push = (mr - d) * 0.5
+                                hard = d2 < mr * mr
+                                push = (soft - d) * (0.5 if hard else 0.16)
                                 ux, uy = dx / d, dy / d
                                 ax, ay = clamp_arena(a.x - ux * push, a.y - uy * push, a.r * 0.5)
                                 bx, by = clamp_arena(b.x + ux * push, b.y + uy * push, b.r * 0.5)
@@ -5423,6 +5546,8 @@ class Game:
                                 if self.solid_at(bx, by, b.r * 0.5):
                                     bx, by = self.safe_spawn(bx, by, b.r * 0.5)
                                 a.x, a.y, b.x, b.y = ax, ay, bx, by
+            if getattr(self, "monster_viewer", False) and p.alive:
+                p.inv = max(p.inv, 0.12)
             if p.alive and self.dynamic_hazards:
                 self.dyn_hazard_tick -= dt
                 if self.dyn_hazard_tick <= 0 and not p.invincible:
@@ -5837,18 +5962,18 @@ class Game:
         pl = self.player
         if (self.settings.get("laser_sight", True) and self.state == PLAY and pl.alive and not self.paused
                 and self.phase != "shop"):
-            lx0, ly0 = self.muzzle_origin()[:2]
-            cl, sl = math.cos(pl.aim), math.sin(pl.aim)
-            reach = self.beam_reach(lx0, ly0, pl.aim, 420)
+            gx, gy, sx, sy, ux, uy, wall_reach = self.aim_ray()
+            cursor_d = math.hypot(self.mouse_pos[0] - sx, self.mouse_pos[1] - sy)
+            reach = min(wall_reach, max(cursor_d, 10.0))
             lc = WEAPONS[pl.weapon]["color"]
             segs = 9
             for i in range(segs):
                 a0, a1 = reach * i / segs, reach * (i + 1) / segs
                 k = (1.0 - i / segs) ** 1.6 * 0.55
                 if k > 0.03:
-                    pygame.draw.line(cv, shade(lc, k), (lx0 + cl * a0, ly0 + sl * a0), (lx0 + cl * a1, ly0 + sl * a1), 1)
-            if reach < 419:
-                draw_glow(cv, lx0 + cl * reach, ly0 + sl * reach, shade(lc, .5), 7)
+                    pygame.draw.line(cv, shade(lc, k), (sx + ux * a0, sy + uy * a0), (sx + ux * a1, sy + uy * a1), 1)
+            if reach >= wall_reach - 1:
+                draw_glow(cv, sx + ux * reach, sy + uy * reach, shade(lc, .5), 7)
         for bx0, by0, bx1, by1, life, col in self.beams:
             k = clamp(life / 0.1, 0, 1)
             pygame.draw.line(cv, shade(col, 0.5 * k), (bx0, by0), (bx1, by1), 11)
@@ -5866,60 +5991,98 @@ class Game:
             return
         hp = self.hud_hp
         trail = max(self.hud_hp_trail, hp)
+        # top-left: INTEGRITY panel (green bar, red damage trail, segment ticks)
         bw = sx(330)
-        panel = pygame.Rect(sx(18), sy(16), bw + sx(8), sy(46))
+        panel = pygame.Rect(sx(18), sy(14), bw + sx(64), sy(52))
         ui_panel(scr, panel)
-        pygame.draw.rect(scr, UI["surface"], (panel.x + 8, panel.y + 12, bw - 8, 12), border_radius=6)
-        pygame.draw.rect(scr, UI["danger"], (panel.x + 8, panel.y + 12, int((bw - 8) * clamp(trail, 0, 1)), 12), border_radius=6)
-        hpcol = UI["cyan"] if hp > 0.55 else (UI["amber"] if hp > 0.3 else UI["danger"])
-        pygame.draw.rect(scr, hpcol, (panel.x + 8, panel.y + 12, int((bw - 8) * clamp(hp, 0, 1)), 12), border_radius=6)
-        draw_text(scr, "HP %d" % p.hp, 15, UI["text"], (panel.x + 14, panel.y + 13), "midleft")
+        draw_text(scr, "INTEGRITY", 14, UI["secondary"], (panel.x + 12, panel.y + 12), "midleft")
+        bar = pygame.Rect(panel.x + 12, panel.y + 22, bw, 16)
+        pygame.draw.rect(scr, UI["surface"], bar, border_radius=3)
+        pygame.draw.rect(scr, UI["danger"], (bar.x, bar.y, int(bar.w * clamp(trail, 0, 1)), bar.h), border_radius=3)
+        hpcol = (70, 230, 140) if hp > 0.55 else (UI["amber"] if hp > 0.3 else UI["danger"])
+        pygame.draw.rect(scr, hpcol, (bar.x, bar.y, int(bar.w * clamp(hp, 0, 1)), bar.h), border_radius=3)
+        for i in range(1, 10):
+            tx = bar.x + int(bar.w * i / 10)
+            pygame.draw.line(scr, UI["background"], (tx, bar.y), (tx, bar.bottom))
+        pygame.draw.rect(scr, (90, 200, 255), bar, 1, border_radius=3)
+        draw_text(scr, "%d" % p.hp, 22, UI["text"], (bar.right + 12, bar.centery), "midleft")
         low_pulse = 1 - hp
         if low_pulse > 0.62 and p.alive:
             k = (0.5 + 0.5 * math.sin(self.t * 6)) * (low_pulse - 0.62) / 0.38
             pygame.draw.rect(scr, mix((0, 0, 0), UI["danger"], k * 0.45), (0, 0, W, H), 7)
         if p.shield > 0:
-            ui_meter(scr, pygame.Rect(panel.x + 8, panel.y + 29, bw - 8, 7), p.shield / MAX_SHIELD, (120, 200, 255))
-            draw_text(scr, "%d" % p.shield, 12, (120, 200, 255), (panel.x + 16, panel.y + 30), "midleft")
-        wx0 = sx(18) + bw + sx(14)
-        ui_panel(scr, pygame.Rect(wx0, sy(16), sx(168), sy(46)))
-        draw_text(scr, "WAVE %d" % self.wave, 19, UI["cyan"], (wx0 + sx(14), sy(24)), "midleft")
-        rem = self.wave_total - self.kills
-        draw_text(scr, "LEFT %d" % rem if self.phase != "shop" else "SHOP", 15, UI["secondary"], (wx0 + sx(14), sy(44)), "midleft")
+            ui_meter(scr, pygame.Rect(panel.x + 12, panel.y + 42, bw, 6), p.shield / MAX_SHIELD, (120, 200, 255))
+            draw_text(scr, "%d" % p.shield, 12, (120, 200, 255), (bar.right + 12, panel.y + 45), "midleft")
+        # top-center: wave, live enemy count and a labeled segment progress bar
+        alive = sum(1 for e in self.enemies if not e.dead)
+        pending = sum(len(m[2]) for m in self.markers) + len(self.spawn_queue)
+        draw_text(scr, "WAVE %d" % self.wave, 30, UI["cyan"], (W // 2, sy(14)), "midtop")
+        draw_text(scr, "ENEMIES %d" % (alive + pending) if self.phase != "shop" else "SHOP",
+                  16, UI["secondary"], (W // 2, sy(48)), "midtop")
+        segs, segw = 14, sx(12)
+        total_w = segs * (segw + 4) - 4
         prog = clamp(1 - (self.phase_t / 1.8 if self.phase == "intro" else (self.kills / max(1, self.wave_total))), 0, 1)
-        ui_meter(scr, pygame.Rect(wx0 + sx(102), sy(28), sx(56), sy(6)), prog)
-        draw_text(scr, "SCORE %d" % self.score, 22, UI["text"], (wx0 + sx(182), sy(20)), "midleft")
-        draw_text(scr, "%s x%.1f" % ("STREAK" if self.streak > 1 else "MULT", self.mult), 16,
-                  GOLD if self.streak > 1 else UI["secondary"], (wx0 + sx(182), sy(44)), "midleft")
-        bw2 = sx(128)
-        bar = pygame.Rect(W - sx(146), sy(16), bw2, sy(40))
-        ui_panel(scr, bar)
-        draw_text(scr, "COINS", 13, UI["secondary"], (bar.centerx, bar.y + 11), "center")
-        draw_text(scr, "%d" % p.coins, 24, GOLD, (bar.centerx, bar.y + 27), "center")
-        n_weapons = sum(1 for wid in WEAPON_ORDER if wid in p.weapons)
-        cx = W - sx(18) - n_weapons * sx(62)
-        for i, wid in enumerate([w for w in WEAPON_ORDER if w in p.weapons]):
-            if wid not in p.weapons:
-                continue
-            lvl = p.weapons[wid]
-            r = pygame.Rect(cx + i * sx(62), H - sy(46), sx(54), sy(34))
+        for i in range(segs):
+            c = UI["cyan"] if (i + 1) / segs <= prog + 1e-9 else UI["raised"]
+            pygame.draw.rect(scr, c, (W // 2 - total_w // 2 + i * (segw + 4), sy(70), segw, 6))
+        # top-right: score, streak and coins grouped in one panel
+        grp = pygame.Rect(W - sx(18) - sx(210), sy(14), sx(210), sy(58))
+        ui_panel(scr, grp)
+        draw_text(scr, "SCORE %d" % self.score, 18, UI["text"], (grp.x + 12, grp.y + 17), "midleft")
+        draw_text(scr, ("STREAK x%.1f" % self.mult) if self.streak > 1 else ("MULT x%.1f" % self.mult),
+                  14, GOLD if self.streak > 1 else UI["secondary"], (grp.x + 12, grp.y + 41), "midleft")
+        ccx, ccy = grp.right - sx(78), grp.y + sy(29)
+        pygame.draw.polygon(scr, GOLD, [(ccx, ccy - 11), (ccx + 9, ccy), (ccx, ccy + 11), (ccx - 9, ccy)])
+        pygame.draw.polygon(scr, (255, 240, 170), [(ccx, ccy - 5), (ccx + 4, ccy), (ccx, ccy + 5), (ccx - 4, ccy)])
+        draw_text(scr, "%d" % p.coins, 22, GOLD, (grp.right - 14, ccy), "midright")
+        # bottom-right: weapon card (name + level, ammo, cooldown ring, numbered slots)
+        owned = [w for w in WEAPON_ORDER if w in p.weapons]
+        cw_, ch_ = sx(330), sy(66)
+        card = pygame.Rect(W - sx(18) - cw_, H - sy(14) - ch_, cw_, ch_)
+        ui_panel(scr, card, raised=True, selected=True)
+        lvl = p.weapons[p.weapon]
+        name = "%s MK%d" % (WEAPONS[p.weapon]["name"].upper(), lvl)
+        nsize = 22
+        while nsize > 13 and get_font(nsize).size(name)[0] > cw_ - sx(150):
+            nsize -= 1
+        draw_text(scr, name, nsize, UI["text"], (card.x + 14, card.y + 18), "midleft")
+        draw_text(scr, "AMMO INF", 14, UI["secondary"], (card.right - sx(64), card.y + 14), "midright")
+        ring_r = pygame.Rect(card.right - sx(52), card.y + sy(8), sx(36), sy(36))
+        cool = clamp(1 - p.cool / max(0.001, WEAPONS[p.weapon]["cooldown"]), 0, 1)
+        pygame.draw.circle(scr, UI["raised"], ring_r.center, ring_r.w // 2, 3)
+        if cool > 0.02:
+            pygame.draw.arc(scr, WEAPONS[p.weapon]["color"], ring_r.inflate(-3, -3),
+                            math.pi / 2, math.pi / 2 + cool * 2 * math.pi, 3)
+        slot_w = sx(74)
+        for i, wid in enumerate(owned):
             sel = p.weapon == wid
-            ui_panel(scr, r, raised=sel, selected=sel)
-            draw_text(scr, "%d" % (i + 1), 12, UI["secondary"] if not sel else UI["cyan"], (r.x + 6, r.y + 5), "topleft")
-            draw_text(scr, WEAPONS[wid]["name"][:7].upper(), 13, UI["text"] if sel else UI["secondary"], (r.centerx, r.y + 12), "center")
-            cool = clamp(1 - p.cool / max(0.001, WEAPONS[wid]["cooldown"]), 0, 1) if sel else 1
-            pygame.draw.rect(scr, UI["raised"], (r.x + 5, r.y + 25, 44, 5), border_radius=2)
-            pygame.draw.rect(scr, WEAPONS[wid]["color"] if cool >= 1 else UI["border"], (r.x + 5, r.y + 25, int(44 * cool), 5), border_radius=2)
-            draw_text(scr, "MK%d" % lvl, 12, GOLD if lvl >= WEAPON_MAX_LEVEL else UI["amber"], (r.right - 6, r.y + 5), "topright")
-        dx = W - sx(18) - n_weapons * sx(62) - sx(210)
-        for label, ratio, col in (("DASH", p.dash_charges + (1 - p.dash_reload / DASH_CD if p.dash_charges < p.dash_max_charges else 0), (80, 230, 255)),
-                                   ("RAIL", p.rail_charge / 1.35, (255, 160, 80))):
-            r = pygame.Rect(dx, H - sy(46), sx(92), sy(34))
-            ui_panel(scr, r)
-            draw_text(scr, label, 14, UI["secondary"], (r.x + 8, r.y + 8), "topleft")
-            pygame.draw.rect(scr, UI["raised"], (r.x + 8, r.y + 21, 76, 6), border_radius=3)
-            pygame.draw.rect(scr, col, (r.x + 8, r.y + 21, int(76 * clamp(ratio, 0, 1)), 6), border_radius=3)
-            dx += sx(100)
+            r = pygame.Rect(card.x + 12 + i * slot_w, card.y + ch_ - sy(26), slot_w - 6, sy(20))
+            pygame.draw.rect(scr, UI["raised"] if sel else UI["surface"], r, border_radius=4)
+            pygame.draw.rect(scr, WEAPONS[wid]["color"] if sel else UI["border"], r, 1, border_radius=4)
+            draw_text(scr, "%d %s" % (i + 1, WEAPONS[wid]["name"][:4].upper()), 13,
+                      UI["text"] if sel else UI["secondary"], (r.centerx, r.centery), "center")
+        # bottom-left: dash (with its key) and rail charge (hold LMB)
+        drect = pygame.Rect(sx(18), H - sy(14) - sy(44), sx(150), sy(44))
+        ui_panel(scr, drect)
+        draw_text(scr, "DASH", 14, UI["secondary"], (drect.x + 10, drect.y + 13), "midleft")
+        dkey = KEY_LABELS.get(self.settings.get("dash", pygame.K_SPACE), "SPACE")
+        draw_text(scr, dkey, 13, UI["secondary"], (drect.right - 10, drect.y + 13), "midright")
+        for i in range(max(1, p.dash_max_charges)):
+            frac = 1.0 if i < p.dash_charges else (
+                clamp(1 - p.dash_reload / DASH_CD, 0, 1) if i == p.dash_charges else 0.0)
+            pw = 26
+            px0 = drect.x + 10 + i * (pw + 6)
+            pygame.draw.rect(scr, UI["raised"], (px0, drect.y + 26, pw, 9), border_radius=4)
+            if frac > 0:
+                pygame.draw.rect(scr, (80, 230, 255), (px0, drect.y + 26, int(pw * frac), 9), border_radius=4)
+        rrect = pygame.Rect(drect.right + sx(12), drect.y, sx(170), sy(44))
+        ui_panel(scr, rrect)
+        draw_text(scr, "RAIL", 14, UI["secondary"], (rrect.x + 10, rrect.y + 13), "midleft")
+        draw_text(scr, "HOLD LMB", 13, UI["secondary"], (rrect.right - 10, rrect.y + 13), "midright")
+        rfrac = clamp(p.rail_charge / 1.35, 0, 1)
+        pygame.draw.rect(scr, UI["raised"], (rrect.x + 10, rrect.y + 26, rrect.w - 20, 9), border_radius=4)
+        if rfrac > 0:
+            pygame.draw.rect(scr, (255, 160, 80), (rrect.x + 10, rrect.y + 26, int((rrect.w - 20) * rfrac), 9), border_radius=4)
         if self.bonus_text:
             draw_text(scr, self.bonus_text, 30, GOLD, (W // 2, sy(96)), "center")
         b = self.boss_ref
@@ -5967,7 +6130,7 @@ class Game:
     def draw_pause(self, scr):
         scr.blit(self.dim, (0, 0))
         draw_text(scr, "PAUSED", 64, UI["text"], (W // 2, sy(120)), "center")
-        labels = ("RESUME", "SETTINGS", "QUIT TO TITLE")
+        labels = ("RESUME", "RESTART", "SOUND", "SETTINGS", "QUIT TO TITLE")
         mx, my = self.mouse_pos
         for i, (rect, label) in enumerate(zip(self.pause_rects, labels)):
             hover = rect.collidepoint((mx, my))
@@ -6219,6 +6382,10 @@ class Game:
                 self.draw_shop(scr)
             elif self.state == DEAD:
                 self.draw_dead(scr)
+            if self.paused and not self.settings_open:
+                self.draw_pause(scr)
+            if getattr(self, "monster_viewer", False) and self.state == PLAY:
+                self.draw_monster_viewer(scr)
         self.draw_crosshair(scr)
         if self.debug or self.settings["show_fps"]:
             ns_ = self.nav_stats
