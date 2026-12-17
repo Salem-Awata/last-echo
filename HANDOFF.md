@@ -18,10 +18,16 @@ Read this file, ROADMAP.md, and the AI HANDOFF LOG at the top of main.py
 Owner machine: `C:\Dev\last_echo\.venv\Scripts\python.exe` (real pygame-ce required).
 Headless: set `SDL_VIDEODRIVER=dummy` and `SDL_AUDIODRIVER=dummy`.
 
-- `python test_b.py` — broad regression, waves through 14+.
+There are now 20 test suites. The full run list and the per-file coverage table
+live in CONTRIBUTING.md; the fast smoke set is:
+
 - `python test_release.py` — AST contract checks (async tail, no numpy/threading/input).
-- `python test_stage_a.py` — Stage A anchors, aim, muzzle contract.
-- `python test_stage_bc.py` — Stage B/C movement feel and world contracts.
+- `python test_b.py` — broad regression, waves through 14+.
+- `python test_input.py` — polled input, aim invariant, F3/F9/F10.
+- `python test_auto_s1.py` — aim invariant + 10k-frame soak.
+
+Balance/perf tools: `perf_profile.py` (40 enemies heavy FX), `perf_s8.py`
+(10/30/60 enemies, bosses), `bot_s8.py` (TTK probe).
 
 Packaging: run `python -m pygbag --build` from a clean folder containing only main.py
 (do NOT start the server).
