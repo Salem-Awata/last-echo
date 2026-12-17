@@ -767,8 +767,11 @@ BAL_PLAYER_SPEED = 235.0
 BAL_WAVE_BUDGETS = (6, 8, 12, 15, 12, 20, 24, 28, 20)  # waves 1-9; 5 and 9 are breathers; 10 is the boss
 # Ordinary pursuit speed is capped at ENEMY_SPEED_CAP (~75% of the player) AFTER the
 # wave multiplier (was 1+0.035/wave up to x1.9, pushing crawlers past 100% player speed
-# by wave 3). Telegraphed charges and the yellow "fast" elite may exceed the cap.
+# by wave 3). Telegraphed charges may exceed the cap; the yellow "fast" elite is
+# separately clamped to ELITE_FAST_CAP (below 90% of player speed).
 ENEMY_SPEED_CAP = 0.75 * BAL_PLAYER_SPEED
+# Fast elites may exceed the ordinary cap but must stay below 90% of player speed.
+ELITE_FAST_CAP = 0.88 * BAL_PLAYER_SPEED
 ENEMY_DEFS = {
     "crawler": dict(hp=14.0, speed=0.90 * BAL_PLAYER_SPEED, radius=11, hh=10, damage=10, points=10,
                     coins=1, extra_coin=0.25, heart=0.03, kb=1.0),
@@ -4133,7 +4136,7 @@ class Game:
                 elif k in (pygame.K_F10, pygame.K_ESCAPE):
                     self.monster_viewer = False
                 return
-            if k == pygame.K_F10 and self.state == PLAY and self.phase != "shop":
+            if k == pygame.K_F10 and MONSTER_VIEWER_ENABLED and self.state == PLAY and self.phase != "shop":
                 self.monster_viewer = True
                 self.viewer_sel = 0
                 return
@@ -5375,7 +5378,8 @@ class Game:
                 if self.wave >= 8 and kind not in ("echo", "architect") and random.random() < 0.14:
                     enemy.elite = random.choice(("fast", "armored", "explosive", "vampiric"))
                     enemy.elite_color = {"fast":(255,235,80),"armored":(100,190,255),"explosive":(255,100,60),"vampiric":(200,70,255)}[enemy.elite]
-                    if enemy.elite == "fast": enemy.speed *= 1.32
+                    if enemy.elite == "fast":
+                        enemy.speed = min(enemy.speed * 1.32, ELITE_FAST_CAP)
                     elif enemy.elite == "armored": enemy.maxhp *= 1.5; enemy.hp = enemy.maxhp
                     enemy.d = dict(enemy.d, coins=enemy.d["coins"]+2)
                 self.enemies.append(enemy)
