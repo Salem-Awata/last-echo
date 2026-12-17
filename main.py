@@ -315,6 +315,12 @@ BUILT / FIXED (2026-12-16)
   - Added test_input.py (10 checks): drives polled keyboard/mouse through the real loop with no auto-kill and no healing — ENTER starts a run, best-play bot clears wave 1 < 45 s and survives, held fire produces bullets, WASD/diagonal/30-vs-60-FPS distance, real SPACE keydown dashes, invulnerable player never enters solids or leaves bounds in all 5 arenas, enemies path around a wall to the player, a still player in a swarm dies into DEAD. All 14 suites pass; 40-enemy profile 7.65 ms mean / 8.82 p95; post-fix bot clears waves 1-4 (12-26 s each) and dies to the wave-5 Echo boss. Visible window and browser NOT RUN.
 ================================================================================
 
+--- ENTRY 54 : S3 directional damage indicator -------------------------------
+BUILT (2026-12-17)
+  - Damage edge flash is now directional: hit_player records the attacker angle and the draw pass renders four screen-edge bands whose width and brightness scale with the attacker direction (the side the hit came from glows hardest); respects the reduce-flashes and flash settings; non-directional fallback kept for legacy paths.
+  - Heavy-attack telegraph floors re-verified in test_auto_s3.py (brute wind 0.6 s, bomber fuse 0.65 s, all BOSS_ATTACKS telegraphs >= 0.45 s P3 floor); combat feel inventory (hit flash, sparks, hit-stop, damage numbers, low-health pulse, wave banner, boss phase marks, pickup/cooldown feedback, per-kind silhouettes, shake/flash settings) audited as already present from earlier entries.
+  - test_auto_s3.py: 4 checks (right-hit glows right >2x left, top-hit glows top >2x bottom, reduce-flashes disables the indicator, telegraph floors). input/b/s5 regressions OK.
+
 --- ENTRY 53 : S2 UI design system ------------------------------------------
 BUILT (2026-12-17)
   - Palette unified to the session spec (bg 10,16,28 / panel 18,28,46 / line 52,78,110 / player cyan 40,215,240 / reward 255,205,70 / danger 255,92,58 / ok 90,220,140) with shared PAD/GAP/RADIUS=16/10/8 now used by ui_panel and ui_button; GOLD is the single reward color.
@@ -4785,6 +4791,7 @@ class Game:
         p.flash = 0.25
         self.hurt_t = 0.25
         self.edge_flash_c, self.edge_flash_t = (255, 38, 72), 0.48
+        self.edge_flash_dir = math.atan2(fromy - p.y, fromx - p.x)  # damage came FROM here
         self.shake = max(self.shake, 9)
         if self.streak > 0:
             self.add_text(p.x, p.y - 60, "STREAK LOST", (255, 90, 90), 22)
@@ -6420,7 +6427,27 @@ class Game:
         if self.edge_flash_t > 0 and not self.settings["reduce_flashes"]:
             k = clamp(self.edge_flash_t / 0.48, 0.0, 1.0) * self.settings["flash"]
             col = shade(self.edge_flash_c, k * 0.75)
-            pygame.draw.rect(scr, col, (0, 0, W, H), max(1, int(4 * k)))
+            thickness = max(1, int(4 * k))
+            ang = getattr(self, "edge_flash_dir", None)
+            if ang is None:
+                pygame.draw.rect(scr, col, (0, 0, W, H), thickness)
+            else:
+                # directional damage indicator: the band on the attacker's side glows hardest
+                ux, uy = math.cos(ang), math.sin(ang)
+                for comp, side in ((ux, "r"), (-ux, "l"), (uy, "b"), (-uy, "t")):
+                    w = clamp(comp, 0.0, 1.0)
+                    if w <= 0.05:
+                        continue
+                    bw = max(2, int(thickness * (0.5 + 2.5 * w)))
+                    band = shade(col, 0.35 + 0.65 * w)
+                    if side == "r":
+                        pygame.draw.rect(scr, band, (W - bw, 0, bw, H))
+                    elif side == "l":
+                        pygame.draw.rect(scr, band, (0, 0, bw, H))
+                    elif side == "b":
+                        pygame.draw.rect(scr, band, (0, H - bw, W, bw))
+                    else:
+                        pygame.draw.rect(scr, band, (0, 0, W, bw))
         if self.state == TITLE:
             self.draw_title(scr)
         else:

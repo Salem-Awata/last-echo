@@ -9,6 +9,7 @@ Session start: 2026-12-17T06:04Z. Base HEAD: ec2a24c (vibe/aim-speed-wheel-73bcf
 | S0 audit | COMPLETE | auto/s1-stabilize | (this) | tested |
 | S1 stabilize | COMPLETE | auto/s1-stabilize | ec2a24c+ | tested (no display: cannot claim played/seen) |
 | S2 UI system | COMPLETE | auto/s1-stabilize (same stage branch) | see log | tested (screenshots committed, not viewable) |
+| S3 combat feel | COMPLETE | auto/s1-stabilize (same stage branch) | see log | tested |
 
 ## S0 audit (06:04-06:06Z)
 
@@ -51,3 +52,9 @@ blocked (HTTP 403): "seen"/"played" labels are not claimable this session.
   not viewable in this session).
 - Not checkable here: real small-window and fullscreen rendering (no display);
   rect families are verified at logical 1280x720 and scale-proportional.
+
+## S3 combat feel (06:25-06:31Z)
+
+- Directional damage indicator added (attacker-side edge band); reduce-flashes
+  respected. Heavy-attack telegraph floors (>= 0.5 s) asserted in tests.
+- test_auto_s3.py 4 checks OK; input/b/s5 regression OK.
