@@ -13,6 +13,9 @@ Session start: 2026-12-17T06:04Z. Base HEAD: ec2a24c (vibe/aim-speed-wheel-73bcf
 | S4 Echo ability | COMPLETE | auto/s1-stabilize (same stage branch) | see log | tested |
 | S5 weapons | COMPLETE | auto/s1-stabilize (same stage branch) | see log | tested |
 | S6 passives+monsters | COMPLETE | auto/s1-stabilize (same stage branch) | see log | tested |
+| S7 seeded arenas | SKIPPED | - | - | could-stage, time budget |
+| S8 balance+perf | COMPLETE | auto/s1-stabilize (same stage branch) | see log | tested |
+| S9 release+docs | COMPLETE | auto/s1-stabilize (same stage branch) | see log | tested + built |
 
 ## S0 audit (06:04-06:06Z)
 
@@ -84,3 +87,37 @@ blocked (HTTP 403): "seen"/"played" labels are not claimable this session.
 - Monster: MINE LAYER (wave 6+, anti-camp) + Mine entity (MAX_MINES 24, LOS-gated blast, blink telegraph); Mimic/Repair Drone NOT added (spec allows at most two; one is enough for this stage).
 - test_auto_s6.py 12 checks; all 20 suites OK; profile 7.85/8.82 ms (headless 40 enemies).
 - NOT RUN: visible window, browser. Next: S7 seeded arenas (could) then S8/S9 (must). S7 likely SKIPPED for time; S8/S9 prioritized.
+
+## S7 SKIPPED (could-stage, time budget)
+Seeded arenas not attempted; existing four layouts kept. Spec allows dropping
+"could" stages first; S8/S9 (must) were prioritized.
+
+## S8 balance + performance (COMPLETE, tested)
+- TTK probe (bot_s8.py): pistol vs Stalker = 2 hits (~10 dmg/hit, hp 14);
+  registration verified with a static target and clear LOS (an earlier 0-hit
+  reading was a bot aim bug - the bot read pygame.mouse.get_pos while the game
+  polls game.mouse_pos). Moving-target kill 1.65 s.
+- Invulnerable-bot per-wave (real input path): w1 12.6s/0dmg, w2 25.1s/20,
+  w3 30.1s/6.6, w4 36.2s/75. Mortal bot dies waves 2-4 (no dodging skill).
+- Balance change: NONE (enemy HP already at main baseline, weapons untouched;
+  bosses unchanged). Boss balance reported in docs/BALANCE.md only.
+- perf_s8.py (240 frames, headless): 10 enemies 4.99/6.41, 30: 5.65/6.39,
+  60: 7.30/8.53, Architect 3.33/3.63, Echo 3.13/3.35 (mean/p95 ms).
+  perf_profile 40 enemies: 7.85/8.82. Target 16.67 ms: met headless.
+
+## S9 release + docs (COMPLETE, tested/built)
+- MONSTER_VIEWER_ENABLED = False (F10 gated; test_input re-enables locally).
+- README.md, CONTRIBUTING.md, docs/ARCHITECTURE.md, docs/BALANCE.md created;
+  ROADMAP.md + HANDOFF.md addendum appended.
+- pygbag 0.9.3 --build from a clean folder with ONLY main.py: OK
+  (build/web/index.html + apk/tar.gz produced; server never started).
+- Vercel: CLI not installed and not logged in in this sandbox -> preview NOT
+  deployed. Owner steps:
+    1) npm i -g vercel && vercel login
+    2) python -m pygbag --build main.py   (from a clean folder with main.py)
+    3) vercel deploy build/web            (add --prod only after approval)
+  Notes: leaderboard needs the Neon Data API reachable from the browser
+  (Trusted Domains must include the vercel.app domain); audio unlocks on the
+  first click as usual.
+- Full suite re-run: all 20 suites OK. main branch untouched (no merge, no
+  force-push; work stays on auto/s1-stabilize).

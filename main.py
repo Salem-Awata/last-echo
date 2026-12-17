@@ -315,6 +315,12 @@ BUILT / FIXED (2026-12-16)
   - Added test_input.py (10 checks): drives polled keyboard/mouse through the real loop with no auto-kill and no healing — ENTER starts a run, best-play bot clears wave 1 < 45 s and survives, held fire produces bullets, WASD/diagonal/30-vs-60-FPS distance, real SPACE keydown dashes, invulnerable player never enters solids or leaves bounds in all 5 arenas, enemies path around a wall to the player, a still player in a swarm dies into DEAD. All 14 suites pass; 40-enemy profile 7.65 ms mean / 8.82 p95; post-fix bot clears waves 1-4 (12-26 s each) and dies to the wave-5 Echo boss. Visible window and browser NOT RUN.
 ================================================================================
 
+--- ENTRY 58 : S8 balance data and S9 release pass -----------------------------
+BUILT (2026-12-17)
+  - bot_s8.py drives the REAL polled input path (patched pygame key/mouse, no auto-kill, no keep-alive): pistol vs Stalker TTK = 2 hits, moving kill 1.65 s; hit registration proven with a static target under clear LOS (an earlier 0-hit reading was a bot bug - it fed pygame.mouse.get_pos while the game polls game.mouse_pos). Invulnerable bot clears waves 1-4 (12.6/25.1/30.1/36.2 s, 0/20/6.6/75 dmg); a mortal bot dies on waves 2-4 because it cannot dodge. Balance change: NONE (HP already at baseline; weapons untouched; bosses unchanged).
+  - perf_s8.py: 10 enemies 4.99/6.41, 30: 5.65/6.39, 60: 7.30/8.53, Architect 3.33/3.63, Echo 3.13/3.35 ms mean/p95 (240 frames, headless); 40-enemy heavy-FX profile 7.85/8.82 - all under the 16.67 ms budget headless.
+  - Release pass: MONSTER_VIEWER_ENABLED=False (F10 cheat off; test_input re-enables the flag locally to keep testing the mechanism), debug text off by default; README.md / CONTRIBUTING.md / docs/ARCHITECTURE.md / docs/BALANCE.md written to describe only what exists; ROADMAP.md + HANDOFF.md addenda. pygbag 0.9.3 --build from a clean main.py-only folder packs build/web (server never started). Vercel preview NOT deployed (no CLI/login in sandbox) - steps in PROGRESS.md. S7 seeded arenas SKIPPED (could-stage). All 20 test suites green; main branch untouched.
+
 --- ENTRY 57 : S6 passives and Mine Layer --------------------------------------
 BUILT (2026-12-17)
   - Four stacking passive shop cards (PASSIVES_ENABLED, PASSIVE_MAX=2 each, pool-filtered at cap via card_available): RESONANCE (ghost shots +50%/stack), PHASE DASH (dash damages enemies passed through, once per enemy per dash via p.dash_hit), MOMENTUM (+6%/stack fire rate while moving), SECOND WIND (survives one fatal hit per stack at 35% HP with 1.2 s invulnerability); HUD badge row (RS/PD/MM/SW) above the dash panel.
@@ -880,7 +886,7 @@ ENEMY_NAMES = {"crawler": "STALKER", "brute": "BRUTE", "spitter": "RANGER", "bom
 
 # Debug monster viewer (F10): spawn order shown in the panel.
 # MUST be False for any public/release build: dev-only cheat (spawns + invulnerability).
-MONSTER_VIEWER_ENABLED = True
+MONSTER_VIEWER_ENABLED = False  # S9 release: dev cheat off (F10); tests re-enable locally
 VIEWER_KINDS = ("crawler", "brute", "spitter", "bomber", "splitter", "shielder",
                 "phantom", "sniper", "ravager", "minelayer", "echo", "architect")
 
