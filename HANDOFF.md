@@ -155,3 +155,21 @@ Packaging: run `python -m pygbag --build` from a clean folder containing only ma
 - Wheel: up=previous / down=next owned weapon, wraps, one notch per step.
 - Boss balance unchanged (echo 420 / architect 620); a no-dodge bot cleared
   waves 1-4 in 21/24/31/29 s and died to the wave-5 Echo.
+
+## Part A playtest fixes (2026-12-16, vibe/aim-speed-wheel-73bcff)
+
+- Laser sight: rebuilt on Game.aim_ray(); drawn from the visible muzzle,
+  ends exactly at the crosshair (or the first wall, with an impact glow).
+  Bullets consume the same ray, so line and bullets share origin+direction.
+  Pixel-diff verified in 5 aim directions (77-93 px on-line, 0 px beyond).
+- Pause menu was never drawn (draw_pause existed but was not called from
+  Game.draw) and only showed 3 of 5 labels; both fixed and pixel-verified.
+  Settings and shop verified visible.
+- F10 debug monster viewer: panel with all 11 kinds (HP/SPD/DMG),
+  UP/DOWN or W/S to select, ENTER/SPACE to spawn (safe offset, caps
+  respected), F10/ESC to close; player invulnerable while open.
+- Screenshots in audit/ (18-24). Rendered-frame checks were pixel-metric
+  only; this session cannot display images.
+- All 14 suites pass (test_input.py now 21 checks). 40-enemy profile:
+  7.25 ms mean / 8.92 p95. pygbag --build packs clean. Visible window,
+  fullscreen and browser NOT RUN in this environment.
