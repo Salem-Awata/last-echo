@@ -469,6 +469,11 @@ class AimRayTests(InputSimTestCase):
         self.assertGreater(n, 100, "pause buttons must be visible when paused")
 
     def test_monster_viewer_spawns_and_grants_invulnerability(self):
+        # Release default is MONSTER_VIEWER_ENABLED = False (S9); this test
+        # verifies the viewer mechanism itself, so it re-enables the flag locally.
+        prev_flag = NS["MONSTER_VIEWER_ENABLED"]
+        NS["MONSTER_VIEWER_ENABLED"] = True
+        self.addCleanup(NS.__setitem__, "MONSTER_VIEWER_ENABLED", prev_flag)
         game = self.make_fight(77)
         p = game.player
         pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F10, mod=0))

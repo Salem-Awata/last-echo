@@ -190,3 +190,22 @@ Packaging: run `python -m pygbag --build` from a clean folder containing only ma
 - All 14 suites pass (test_input.py 25 checks). Profile 7.88 ms mean /
   8.57 p95. pygbag --build packs clean. Visible window / browser NOT RUN.
 - Screenshots: audit/25_hud_wave1.png, audit/26_hud_boss.png.
+
+## AUTONOMOUS SESSION ADDENDUM (2026-12-17, branch auto/s1-stabilize)
+
+- AI HANDOFF LOG entries 51-58 cover the S0-S9 stages (see PROGRESS.md for the
+  stage/commit table and honest verification labels).
+- New since the Stage M notes above: Echo ghost player ability (E), Ricochet
+  weapon, stacking passives, Mine Layer + Mine entity, directional damage
+  indicator, session UI palette, bot and multi-scenario profilers
+  (`bot_s8.py`, `perf_s8.py`).
+- Release flags: `MONSTER_VIEWER_ENABLED = False`, `self.debug = False` (F3
+  toggles), debug text hidden by default. `test_input.py` re-enables the
+  viewer flag locally to test the mechanism.
+- Tests: 20 suites total, all green headless (pygame-ce 2.5.8). Frame time at
+  40 enemies heavy FX: 7.85 ms mean / 8.82 ms p95 (headless; browser is
+  ~3-8x slower). 10/30/60-enemy, boss and Echo numbers in docs/BALANCE.md.
+- Build: pygbag --build from a clean main.py-only folder verified (server not
+  started). Vercel preview steps in PROGRESS.md (no CLI login in sandbox).
+- Still owner-side (NOT RUN in sandbox): visible-window play, browser/itch,
+  Neon online leaderboard live check.

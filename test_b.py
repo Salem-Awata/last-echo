@@ -63,11 +63,13 @@ class TestRoster(GameTestCase):
 
 class TestWeapons(GameTestCase):
     def test_weapon_order_and_stats(self):
-        self.assertEqual(len(NS["WEAPON_ORDER"]), 5)
+        self.assertEqual(len(NS["WEAPON_ORDER"]), 6)  # S5 added the ricochet rifle
         for wid in NS["WEAPON_ORDER"]:
             w = NS["WEAPONS"][wid]
             for key in ("cooldown", "damage", "color", "recoil"):
                 self.assertIn(key, w)
+        self.assertIn("ricochet", NS["WEAPON_ORDER"])
+        self.assertEqual(NS["WEAPONS"]["ricochet"]["bounces"], 2)
 
     def test_weapon_levels_cap_at_mk3(self):
         g = self.game

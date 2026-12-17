@@ -94,3 +94,27 @@ BAL_WAVE_BUDGETS). Boss arena is index 4 (waves 10/20). Tuning telemetry:
 [LE-TUNE] lines on stdout per wave clear/death. Known risk: trash-mob TTK rose
 with the percent table while weapon damage is unchanged - retune weapons after
 a playtest. Browser runtime and visible-window checks remain owner-side.
+
+## Autonomous session (S0–S9) — COMPLETE as of ENTRY 58
+
+Branch `auto/s1-stabilize` (from `vibe/aim-speed-wheel-73bcff` @ ec2a24c).
+Stage table with per-stage commits in `PROGRESS.md`; verification labels are
+honest: everything below is headless-tested with real pygame-ce 2.5.8; no
+visible-window, browser or itch check was possible in this sandbox (NOT RUN).
+
+- S0 audit + baseline: all suites green, feature table in PROGRESS.md.
+- S1 stabilize: aim invariant (16 angles x 3 ranges x stand/move/dash) +
+  10,000-frame random-input soak — passed without game changes.
+- S2 UI system: session palette + PAD/GAP/RADIUS, shop rebuilt to mockup A3
+  with one shared card rect for draw and click.
+- S3 combat feel: directional damage edge flash; telegraph floors asserted.
+- S4 Echo ghost ability (E, 4 s replay, 50% dmg, 12 s cooldown, taunt).
+- S5 Ricochet rifle (2 wall bounces), HUD 6-slot fit.
+- S6 passives (Resonance/Phase Dash/Momentum/Second Wind, stack cap 2) +
+  Mine Layer monster and Mine entity (MAX_MINES 24).
+- S7 seeded arenas: SKIPPED (could-stage, time budget).
+- S8 balance/perf: `bot_s8.py` TTK + per-wave telemetry, `perf_s8.py`
+  10/30/60-enemy + boss + Echo profiles (all under 16.67 ms headless); no
+  balance change needed (HP already at baseline, weapons untouched).
+- S9 release: `MONSTER_VIEWER_ENABLED = False`, debug text off by default,
+  README/CONTRIBUTING/docs/ created, pygbag build verified, suite green.
