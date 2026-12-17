@@ -315,6 +315,24 @@ BUILT / FIXED (2026-12-16)
   - Added test_input.py (10 checks): drives polled keyboard/mouse through the real loop with no auto-kill and no healing — ENTER starts a run, best-play bot clears wave 1 < 45 s and survives, held fire produces bullets, WASD/diagonal/30-vs-60-FPS distance, real SPACE keydown dashes, invulnerable player never enters solids or leaves bounds in all 5 arenas, enemies path around a wall to the player, a still player in a swarm dies into DEAD. All 14 suites pass; 40-enemy profile 7.65 ms mean / 8.82 p95; post-fix bot clears waves 1-4 (12-26 s each) and dies to the wave-5 Echo boss. Visible window and browser NOT RUN.
 ================================================================================
 
+--- ENTRY 55 : S4 Echo ghost player ability ----------------------------------
+BUILT (2026-12-17)
+  - New ECHO player ability (flag ECHO_ABILITY_ENABLED, separate from Echo enemies): records (t,x,y,aim,weapon) every frame plus a shot record in fire(), keeps a rolling 4.5 s buffer; E (rebindable keybinds['echo'], settings row 18) replays the last 4 s via the time-based Playback class (spec API: step returns all due frames so no shot is skipped) at 50% damage with a pale bullet tint; hitscan weapons are not replayed as ghost shots.
+  - Ghost: pulsing ring + aim draw under effects, HUD ECHO panel with key + 12 s cooldown fill + ACTIVE, taunt pulls up to 4 enemies that have lost sight of the player (their last-known position becomes the ghost; bosses/Echo enemies excluded), ghost shots respect MAX_BULLETS and walls, nothing picked up, shots never re-recorded; cleared on death/restart/arena change and frozen by pause (tick lives in update).
+  - test_auto_s4.py: 8 checks (identical shot count + path at 30/60/144 FPS, 50% damage, wall/cap respect, cooldown + bound key, taunt pulls lost crawlers, boss ignores taunt, restart/arena clears, HUD + 8-binding settings row draws). All 17 suites pass.
+
+--- ENTRY 54 : S3 directional damage indicator -------------------------------
+BUILT (2026-12-17)
+  - Damage edge flash is now directional: hit_player records the attacker angle and the draw pass renders four screen-edge bands whose width and brightness scale with the attacker direction (the side the hit came from glows hardest); respects the reduce-flashes and flash settings; non-directional fallback kept for legacy paths.
+  - Heavy-attack telegraph floors re-verified in test_auto_s3.py (brute wind 0.6 s, bomber fuse 0.65 s, all BOSS_ATTACKS telegraphs >= 0.45 s P3 floor); combat feel inventory (hit flash, sparks, hit-stop, damage numbers, low-health pulse, wave banner, boss phase marks, pickup/cooldown feedback, per-kind silhouettes, shake/flash settings) audited as already present from earlier entries.
+  - test_auto_s3.py: 4 checks (right-hit glows right >2x left, top-hit glows top >2x bottom, reduce-flashes disables the indicator, telegraph floors). input/b/s5 regressions OK.
+
+--- ENTRY 53 : S2 UI design system ------------------------------------------
+BUILT (2026-12-17)
+  - Palette unified to the session spec (bg 10,16,28 / panel 18,28,46 / line 52,78,110 / player cyan 40,215,240 / reward 255,205,70 / danger 255,92,58 / ok 90,220,140) with shared PAD/GAP/RADIUS=16/10/8 now used by ui_panel and ui_button; GOLD is the single reward color.
+  - Shop rebuilt to mockup A3: ARMORY header, diamond coins, one shop_card_rect(i) source shared by drawing AND clicking, mouse click buys (affordable) or refuses with a message, hover moves the selection with lift + CLICK OR [n] TO BUY / TOO EXPENSIVE hints, rarity strip, key badge, weapon/passive icon, up to 3 effect lines, pill price with affordability border.
+  - test_auto_s2.py: 13 checks (3 card rects no-overlap/on-screen, click buy advances the wave and costs coins, unaffordable click refuses, hover selection, [2] buys, pause 5 buttons no-overlap and all clickable paths RESUME/SETTINGS+ESC/QUIT verified, title rects no-overlap, all screens draw). Regression: input/b/stage_bc/release/r/s5/s7 all OK. Screenshots audit/27_shop_s2.png + 28_pause_s2.png committed (not viewed; analysis 403).
+
 --- ENTRY 52 : Stage 1 HUD rebuild, aim-line origin, separation --------------
 BUILT / FIXED (2026-12-17)
   - HUD rebuilt to mockups/A1_hud.png: INTEGRITY panel top-left (green bar, red damage trail, segment ticks, shield meter), WAVE + live ENEMIES count + labeled 14-segment progress bar top-center, SCORE/STREAK/coins-in-one-panel top-right (yellow diamond), weapon card bottom-right (name+MK, AMMO INF, cooldown ring, numbered slots showing owned weapons, name auto-shrinks so PISTOL MK3 / RAILGUN MK3 always fit), DASH (with its bound key) and RAIL HOLD LMB bottom-left; pulsing cyan ground ring under the Warden.
@@ -460,6 +478,11 @@ MAX_SHIELD = 75
 COIN_LIFE = 5.0
 HEART_LIFE = 8.0
 SHOP_TIME = 5.0
+ECHO_ABILITY_ENABLED = True   # S4: player Echo ghost ability (dev flag)
+ECHO_ABILITY_WINDOW = 4.0     # seconds of recorded movement replayed
+ECHO_ABILITY_CD = 12.0        # cooldown between casts
+ECHO_GHOST_DMG = 0.5          # ghost shots deal 50% of the weapon's damage
+ECHO_GHOST_TAUNT = 3.0        # seconds the ghost pulls nearby lost enemies
 NAME_MAX = 12
 PLAYER_NAME_STORAGE_KEY = "last_echo_player_name_v1"
 PLAYER_ID_STORAGE_KEY = "last_echo_player_id_v1"
@@ -480,9 +503,28 @@ DEFAULT_SETTINGS = {
     "keybinds": {"move_up": pygame.K_w, "move_down": pygame.K_s,
                   "move_left": pygame.K_a, "move_right": pygame.K_d,
                   "dash": pygame.K_SPACE, "pause": pygame.K_p,
-                  "weapon_cycle": pygame.K_q},
+                  "weapon_cycle": pygame.K_q, "echo": pygame.K_e},
 }
 AIM_ASSIST_LABELS = ("OFF", "LOW", "MED", "HIGH")
+
+
+class Playback:
+    """Time-based frame replay (S4 Echo ghost). Frames: [(t, x, y, aim, weapon_or_None)]."""
+
+    def __init__(self, frames):
+        self.frames, self.t, self.i = frames, 0.0, 0
+
+    def step(self, dt):
+        """Return every frame that became due, so no shot is skipped."""
+        self.t += dt
+        start = self.i
+        while self.i < len(self.frames) and self.frames[self.i][0] <= self.t:
+            self.i += 1
+        return self.frames[start:self.i]
+
+    @property
+    def done(self):
+        return self.i >= len(self.frames)
 CROSSHAIR_STYLES = ("CROSS", "DOT", "RING", "DYNAMIC")
 KEY_LABELS = {pygame.K_w:"W",pygame.K_a:"A",pygame.K_s:"S",pygame.K_d:"D",
               pygame.K_UP:"UP",pygame.K_DOWN:"DOWN",pygame.K_LEFT:"LEFT",pygame.K_RIGHT:"RIGHT",
@@ -541,16 +583,18 @@ def save_user_settings(settings):
 
 CYAN = (0, 235, 255)
 MAGENTA = (255, 40, 160)
-GOLD = (255, 210, 60)
+GOLD = (255, 205, 70)
 WHITE = (255, 255, 255)
 # Interface tokens are separate from arena, weapon, hazard and enemy colors.
 UI = {
-    "background": (8, 12, 22), "surface": (17, 26, 43),
-    "raised": (24, 36, 58), "border": (43, 64, 89),
-    "text": (237, 244, 255), "secondary": (145, 163, 186),
-    "cyan": (34, 221, 242), "amber": (255, 196, 92), "danger": (245, 104, 128),
+    "background": (10, 16, 28), "surface": (18, 28, 46),
+    "raised": (26, 40, 62), "border": (52, 78, 110),
+    "text": (235, 242, 250), "secondary": (130, 150, 175),
+    "cyan": (40, 215, 240), "amber": (255, 140, 60), "danger": (255, 92, 58),
+    "ok": (90, 220, 140),
 }
 UI_SPACE = (4, 8, 12, 16, 24, 32)
+PAD, GAP, RADIUS = 16, 10, 8  # shared UI layout constants (S2 design system)
 CROSSHAIR_COLORS = (CYAN, (255, 220, 80), (255, 100, 170), WHITE)
 
 TITLE, PLAY, DEAD = "title", "play", "dead"
@@ -724,9 +768,9 @@ def draw_text(surf, s, size, color, pos, anchor="topleft", shadow=True):
 
 
 def ui_panel(surf, rect, raised=False, selected=False):
-    pygame.draw.rect(surf, UI["surface"], rect, border_radius=10)
+    pygame.draw.rect(surf, UI["surface"], rect, border_radius=RADIUS)
     pygame.draw.rect(surf, UI["cyan"] if selected else UI["border"], rect,
-                     2 if selected else 1, border_radius=10)
+                     2 if selected else 1, border_radius=RADIUS)
 
 
 def ui_button(surf, rect, label, selected=False, primary=False, size=27, hover=False, pressed=False):
@@ -738,8 +782,8 @@ def ui_button(surf, rect, label, selected=False, primary=False, size=27, hover=F
         border = (90, 150, 190)
     if pressed and hover:
         fill = mix(UI["raised"], (0, 0, 0), 0.35)
-    pygame.draw.rect(surf, fill, rect, border_radius=8)
-    pygame.draw.rect(surf, border, rect, 2 if active else 1, border_radius=8)
+    pygame.draw.rect(surf, fill, rect, border_radius=RADIUS)
+    pygame.draw.rect(surf, border, rect, 2 if active else 1, border_radius=RADIUS)
     if selected:
         pygame.draw.rect(surf, UI["amber"], (rect.x + 7, rect.y + 7, 3, rect.h - 14), border_radius=2)
     ty = rect.centery + (2 if pressed and hover else 0)
@@ -3987,6 +4031,9 @@ class Game:
         self.dead_t = 0.0
         self.move = (0.0, 0.0)
         self.history = []
+        self.echo_records = []
+        self.echo_ghost = None
+        self.echo_cd = 0.0
         self.dead_phase = "name"
         self.name_buf = ""
         self.profile_path = PLAYER_PROFILE_PATH
@@ -4031,6 +4078,9 @@ class Game:
         self.wave_dmg = 0.0
         self.player.reset()
         self.history = []
+        self.echo_records = []
+        self.echo_ghost = None
+        self.echo_cd = 0.0
         self.dead_phase = "name"
         self.name_buf = self.last_name
         self.reset_world()
@@ -4205,6 +4255,8 @@ class Game:
                     return
                 elif k == self.settings["keybinds"]["dash"]:
                     self.try_dash()
+                elif k == self.settings["keybinds"].get("echo", pygame.K_e):
+                    self.try_cast_echo()
                 elif self.phase == "shop":
                     nums = {pygame.K_1: 0, pygame.K_2: 1, pygame.K_3: 2,
                             pygame.K_KP1: 0, pygame.K_KP2: 1, pygame.K_KP3: 2}
@@ -4246,6 +4298,12 @@ class Game:
                         self.pause_selected = i
                         self.pause_action(i)
                         break
+            elif self.state == PLAY and self.phase == "shop" and not self.paused:
+                for i in range(len(self.cards)):
+                    if self.shop_card_rect(i).collidepoint(pos):
+                        self.shop_selected = i
+                        self.shop_pick(i)
+                        break
             elif self.state == DEAD and self.dead_t > 1.0:
                 self.new_run()
         elif e.type == pygame.MOUSEMOTION:
@@ -4261,6 +4319,10 @@ class Game:
                 for i, rect in enumerate(self.title_rects):
                     if rect.collidepoint(e.pos):
                         self.title_selected = i
+            elif self.state == PLAY and self.phase == "shop" and not self.paused:
+                for i in range(len(self.cards)):
+                    if self.shop_card_rect(i).collidepoint(e.pos):
+                        self.shop_selected = i
             elif self.state == PLAY and self.paused:
                 for i, rect in enumerate(self.pause_rects):
                     if rect.collidepoint(e.pos):
@@ -4338,8 +4400,8 @@ class Game:
                       "Damage numbers", "Camera sway", "Show FPS", "Master volume",
                       "Effects volume", "Music volume", "Color-blind cues", "Reduce flashing",
                       "Laser sight", "Fullscreen", "Key bindings", "Reset defaults", "Back")
-    BINDING_NAMES = ("move_up", "move_down", "move_left", "move_right", "dash", "pause", "weapon_cycle")
-    BINDING_LABELS = ("UP", "DOWN", "LEFT", "RIGHT", "DASH", "PAUSE", "CYCLE")
+    BINDING_NAMES = ("move_up", "move_down", "move_left", "move_right", "dash", "pause", "weapon_cycle", "echo")
+    BINDING_LABELS = ("UP", "DOWN", "LEFT", "RIGHT", "DASH", "PAUSE", "CYCLE", "ECHO")
 
     def open_settings(self, origin):
         self.settings_open=True
@@ -4506,7 +4568,7 @@ class Game:
                 draw_text(scr,self.setting_value(row),19,UI["cyan"],(sx(845),y),"midright")
             elif row==18:
                 for i,(name,short) in enumerate(zip(self.BINDING_NAMES,self.BINDING_LABELS)):
-                    rect=pygame.Rect(sx(326)+i*sx(82),y-sy(10),sx(77),sy(21))
+                    rect=pygame.Rect(sx(326)+i*sx(72),y-sy(10),sx(67),sy(21))
                     active=self.rebinding_key==name
                     pygame.draw.rect(scr,UI["raised"] if active else UI["surface"],rect,border_radius=4)
                     pygame.draw.rect(scr,UI["amber"] if active else UI["border"],rect,1,border_radius=4)
@@ -4734,6 +4796,8 @@ class Game:
                     continue
                 self.bullets.append(Bullet(bx, by,
                     ca * w["speed"], sa * w["speed"], w["life"], dmg, w["color"], w["pierce"]))
+        if ECHO_ABILITY_ENABLED:
+            self.echo_records.append((self.t, p.x, p.y, p.aim, p.weapon))
         p.cool = w["cooldown"] / (p.rate_mult * (1.75 if p.overcharge_t > 0 else 1.0))
         p.muzzle = 0.09 if p.weapon == "beam" else 0.075
         p.muzzle_color = w["color"]
@@ -4767,6 +4831,7 @@ class Game:
         p.flash = 0.25
         self.hurt_t = 0.25
         self.edge_flash_c, self.edge_flash_t = (255, 38, 72), 0.48
+        self.edge_flash_dir = math.atan2(fromy - p.y, fromx - p.x)  # damage came FROM here
         self.shake = max(self.shake, 9)
         if self.streak > 0:
             self.add_text(p.x, p.y - 60, "STREAK LOST", (255, 90, 90), 22)
@@ -4937,6 +5002,8 @@ class Game:
         return not any(self._circle_hits_obstacle(x, y, r, ob) for x, y, r in points)
 
     def build_arena(self):
+        if ECHO_ABILITY_ENABLED:
+            self.echo_ghost = None  # ghost paths are invalid in a new arena
         if self.wave in (10, 20):
             index = 4  # dedicated Architect arena
         else:
@@ -5685,6 +5752,26 @@ class Game:
         self.history.append((p.x, p.y, p.aim, p.muzzle > 0, p.dash_t > 0))
         if len(self.history) > FPS * 12:
             del self.history[:len(self.history) - FPS * 12]
+        if ECHO_ABILITY_ENABLED:
+            self.echo_records.append((self.t, p.x, p.y, p.aim, None))
+            cutoff = self.t - (ECHO_ABILITY_WINDOW + 0.5)
+            while self.echo_records and self.echo_records[0][0] < cutoff:
+                del self.echo_records[0]
+            self.echo_cd = max(0.0, self.echo_cd - dt)
+            g = self.echo_ghost
+            if g is not None and g.get("pb") is not None:
+                for rec in g["pb"].step(dt):
+                    _, rx, ry, ra, rw = rec
+                    g["pos"] = (rx, ry)
+                    g["aim"] = ra
+                    if rw is not None:
+                        self.ghost_fire(g, rw)
+                g["taunt_tick"] = g.get("taunt_tick", 0.0) - dt
+                if g["taunt_tick"] <= 0.0:
+                    g["taunt_tick"] = 0.5
+                    self.echo_taunt(g)
+                if g["pb"].done:
+                    self.echo_ghost = None
 
     # ---- wave flow / shop
     def _telemetry(self, event, cause):
@@ -5728,6 +5815,58 @@ class Game:
         self.eshots = []
         self.beams = []
         self.shop_msg = ""
+
+    def try_cast_echo(self):
+        """S4 Echo ability: replay the last 4 s of the player's movement, aim and
+        shots as a ghost at 50% damage. 12 s cooldown, keybind 'echo'."""
+        if not ECHO_ABILITY_ENABLED:
+            return False
+        if (self.echo_cd > 0.0 or self.echo_ghost is not None or self.state != PLAY
+                or self.phase != "fight" or not self.player.alive or self.paused):
+            return False
+        frames = [r for r in self.echo_records if r[0] >= self.t - ECHO_ABILITY_WINDOW]
+        if len(frames) < 8:
+            self.add_text(self.player.x, self.player.y - 70, "NO MEMORY", UI["secondary"], 18)
+            return False
+        gx, gy = self.nearest_free(frames[0][1], frames[0][2], 14.0)
+        self.echo_ghost = {"pb": Playback(frames), "pos": (gx, gy), "aim": frames[0][3],
+                           "taunt_tick": 0.0}
+        self.echo_cd = ECHO_ABILITY_CD
+        self.sounds.play("ui_click")
+        return True
+
+    def ghost_fire(self, g, weapon):
+        w = WEAPONS.get(weapon)
+        if w is None or w["speed"] <= 0.0 or len(self.bullets) >= MAX_BULLETS:
+            return  # hitscan weapons (beam/arc/railgun) are not replayed as ghost shots
+        gx, gy = g["pos"]
+        ux, uy = math.cos(g["aim"]), math.sin(g["aim"])
+        mx, my = gx + ux * 20.0, gy + uy * 20.0
+        if self.raycast(gx, gy, mx, my, 3.0, "shot") is not None:
+            return  # wall hugged at record time: no shot through the wall now
+        pale = mix(w["color"], (150, 210, 255), 0.45)
+        self.bullets.append(Bullet(mx, my, ux * w["speed"], uy * w["speed"],
+                                   w["life"] * 0.8, w["damage"] * ECHO_GHOST_DMG, pale, 0))
+        self.burst(mx, my, BULLET_Z, pale, 3, 140, 2, 220, True, 0.18)
+
+    def echo_taunt(self, g):
+        """The ghost pulls enemies that have lost the player: their last-known
+        position becomes the ghost's position. Bosses and Echo enemies ignore it."""
+        gx, gy = g["pos"]
+        gx, gy = self.nearest_free(gx, gy, 14.0)
+        g["pos"] = (gx, gy)
+        cand = [e for e in self.enemies if not e.dead and e.kind not in ("echo", "architect")]
+        cand.sort(key=lambda e: (e.x - gx) ** 2 + (e.y - gy) ** 2)
+        for e in cand[:4]:
+            if math.hypot(e.x - gx, e.y - gy) < 420.0 and not getattr(e, "seen", False):
+                e.mem_x, e.mem_y, e.mem_t = gx, gy, max(e.mem_t, 1.5)
+
+    def shop_card_rect(self, i):
+        """One rectangle source for drawing AND clicking a shop card (S2)."""
+        cw, gap = sx(300), sx(24)
+        total = 3 * cw + 2 * gap
+        x0 = W // 2 - total // 2
+        return pygame.Rect(x0 + i * (cw + gap), sy(170), cw, sy(330))
 
     def shop_pick(self, i):
         if self.phase != "shop" or i >= len(self.cards):
@@ -5974,6 +6113,15 @@ class Game:
                     pygame.draw.line(cv, shade(lc, k), (sx + ux * a0, sy + uy * a0), (sx + ux * a1, sy + uy * a1), 1)
             if reach >= wall_reach - 1:
                 draw_glow(cv, sx + ux * reach, sy + uy * reach, shade(lc, .5), 7)
+        if ECHO_ABILITY_ENABLED and self.echo_ghost is not None:
+            gx, gy = self.echo_ghost["pos"]
+            pulse = 0.5 + 0.5 * math.sin(self.t * 8.0)
+            gcol = mix((120, 200, 255), UI["cyan"], 0.25 + 0.25 * pulse)
+            pygame.draw.circle(cv, gcol, (int(gx), int(gy - 14)), 13, 2)
+            pygame.draw.circle(cv, gcol, (int(gx), int(gy - 14)), 5)
+            ga = self.echo_ghost.get("aim", 0.0)
+            pygame.draw.line(cv, shade(gcol, 0.6), (int(gx), int(gy - 14)),
+                             (int(gx + math.cos(ga) * 30), int(gy - 14 + math.sin(ga) * 30)), 2)
         for bx0, by0, bx1, by1, life, col in self.beams:
             k = clamp(life / 0.1, 0, 1)
             pygame.draw.line(cv, shade(col, 0.5 * k), (bx0, by0), (bx1, by1), 11)
@@ -6083,6 +6231,19 @@ class Game:
         pygame.draw.rect(scr, UI["raised"], (rrect.x + 10, rrect.y + 26, rrect.w - 20, 9), border_radius=4)
         if rfrac > 0:
             pygame.draw.rect(scr, (255, 160, 80), (rrect.x + 10, rrect.y + 26, int((rrect.w - 20) * rfrac), 9), border_radius=4)
+        if ECHO_ABILITY_ENABLED:
+            erect = pygame.Rect(rrect.right + sx(12), drect.y, sx(150), sy(44))
+            ui_panel(scr, erect)
+            ekey = KEY_LABELS.get(self.settings["keybinds"].get("echo", pygame.K_e), "E")
+            draw_text(scr, "ECHO", 14, UI["secondary"], (erect.x + 10, erect.y + 13), "midleft")
+            draw_text(scr, ekey, 13, UI["secondary"], (erect.right - 10, erect.y + 13), "midright")
+            efrac = 1.0 - clamp(self.echo_cd / ECHO_ABILITY_CD, 0, 1)
+            pygame.draw.rect(scr, UI["raised"], (erect.x + 10, erect.y + 26, erect.w - 20, 9), border_radius=4)
+            ecol = UI["cyan"] if self.echo_ghost is not None else ((120, 200, 255) if efrac >= 1 else UI["border"])
+            if efrac > 0:
+                pygame.draw.rect(scr, ecol, (erect.x + 10, erect.y + 26, int((erect.w - 20) * efrac), 9), border_radius=4)
+            if self.echo_ghost is not None:
+                draw_text(scr, "ACTIVE", 13, UI["cyan"], (erect.centerx, erect.y + sy(39)), "center")
         if self.bonus_text:
             draw_text(scr, self.bonus_text, 30, GOLD, (W // 2, sy(96)), "center")
         b = self.boss_ref
@@ -6139,32 +6300,55 @@ class Game:
         draw_text(scr, "P RESUME   •   ARROWS/CLICK SELECT", 16, UI["secondary"], (W // 2, sy(540)), "center")
 
     def draw_shop(self, scr):
+        """Shop to mockup A3: rarity strip, key badge, icon, effect lines,
+        price pill with affordability, hover lift + BUY hint (S2 design)."""
         scr.blit(self.dim, (0, 0))
-        draw_text(scr, "UPGRADES", 54, UI["cyan"], (W // 2, sy(46)), "center")
-        draw_text(scr, "COINS %d" % self.player.coins, 26, GOLD, (W // 2, sy(96)), "center")
-        cw, gap = sx(250), sx(22)
-        total = 3 * cw + 2 * gap
-        x0 = W // 2 - total // 2
+        draw_text(scr, "ARMORY", 44, UI["text"], (W // 2, sy(40)), "center")
+        ccx, ccy = W // 2 - sx(34), sy(86)
+        pygame.draw.polygon(scr, GOLD, [(ccx, ccy - 10), (ccx + 8, ccy), (ccx, ccy + 10), (ccx - 8, ccy)])
+        draw_text(scr, "%d" % self.player.coins, 26, GOLD, (ccx + sx(16), ccy), "midleft")
+        draw_text(scr, "AUTO-SKIP %.1fs" % max(0.0, self.shop_t), 16, UI["secondary"], (W // 2, sy(118)), "center")
+        mx, my = self.mouse_pos
         for i, card in enumerate(self.cards):
             name, desc, price = self.card_info(card)
-            r = pygame.Rect(x0 + i * (cw + gap), sy(160), cw, sy(330))
-            ok = self.player.coins >= price
+            r = self.shop_card_rect(i)
+            hover = r.collidepoint((mx, my))
             sel = self.shop_selected == i
-            ui_panel(scr, r, raised=sel, selected=sel)
-            pygame.draw.rect(scr, card["color"], (r.x, r.y, r.w, 4), border_radius=2)
-            draw_text(scr, name, 30, UI["text"], (r.centerx, r.y + sy(46)), "center")
-            for li, line in enumerate(desc.split("\n")):
-                draw_text(scr, line, 17, UI["secondary"], (r.centerx, r.y + sy(100) + li * sy(24)), "center")
-            pygame.draw.rect(scr, UI["raised"], (r.x + sx(30), r.y + sy(220), r.w - sx(60), sy(50)), border_radius=8)
-            pygame.draw.circle(scr, GOLD, (r.x + sx(58), r.y + sy(245)), int(sy(9)))
-            draw_text(scr, "%d" % price, 26, GOLD if ok else UI["danger"], (r.x + sx(76), r.y + sy(246)), "midleft")
-            draw_text(scr, "[%d]" % (i + 1), 20, UI["secondary"], (r.x + 14, r.y + 10), "topleft")
+            ok = self.player.coins >= price
+            active = hover or sel
+            if active:
+                r = r.move(0, -10)
+            pygame.draw.rect(scr, UI["raised"] if active else UI["surface"], r, border_radius=RADIUS)
+            pygame.draw.rect(scr, UI["cyan"] if sel else (UI["border"] if ok else (80, 60, 60)),
+                             r, 3 if active else 1, border_radius=RADIUS)
+            pygame.draw.rect(scr, card["color"], (r.x + 6, r.y + 6, r.w - 12, 6), border_radius=2)
+            draw_text(scr, "[%d]" % (i + 1), 18, UI["secondary"], (r.x + 14, r.y + 24), "topleft")
+            draw_text(scr, name.upper(), 26, UI["text"], (r.centerx, r.y + sy(52)), "center")
+            icx, icy = r.centerx, r.y + sy(96)
+            if card.get("weapon"):
+                pygame.draw.line(scr, card["color"], (icx - 16, icy + 6), (icx + 16, icy - 6), 4)
+                pygame.draw.circle(scr, card["color"], (icx + 20, icy - 8), 4)
+            else:
+                pygame.draw.polygon(scr, card["color"], [(icx, icy - 12), (icx + 12, icy), (icx, icy + 12), (icx - 12, icy)], 2)
+            lines = desc.split("\n")[:3]
+            for li, line in enumerate(lines):
+                draw_text(scr, line, 17, UI["secondary"], (r.centerx, r.y + sy(140) + li * sy(26)), "center")
+            pr = pygame.Rect(r.centerx - sx(80), r.y + sy(258), sx(160), sy(44))
+            pygame.draw.rect(scr, (40, 52, 76) if ok else (48, 30, 30), pr, border_radius=pr.h // 2)
+            pygame.draw.rect(scr, GOLD if ok else UI["danger"], pr, 2, border_radius=pr.h // 2)
+            pygame.draw.polygon(scr, GOLD if ok else UI["danger"],
+                                [(pr.x + 16, pr.centery - 7), (pr.x + 25, pr.centery), (pr.x + 16, pr.centery + 7)])
+            draw_text(scr, "%d" % price, 24, GOLD if ok else UI["danger"], (pr.centerx + 6, pr.centery), "center")
+            if active and ok:
+                draw_text(scr, "CLICK OR [%d] TO BUY" % (i + 1), 15, UI["cyan"], (r.centerx, r.y + sy(316)), "center")
+            elif active:
+                draw_text(scr, "TOO EXPENSIVE", 15, UI["danger"], (r.centerx, r.y + sy(316)), "center")
         bw = sx(500)
-        ui_meter(scr, pygame.Rect(W // 2 - bw // 2, sy(540), bw, sy(8)), self.shop_t / SHOP_TIME)
-        draw_text(scr, "PRESS 1 / 2 / 3 TO BUY   •   NO CHOICE SKIPS   (%.1f)" % max(0, self.shop_t), 18, UI["secondary"],
-                  (W // 2, sy(575)), "center")
+        ui_meter(scr, pygame.Rect(W // 2 - bw // 2, sy(546), bw, sy(8)), self.shop_t / SHOP_TIME)
+        draw_text(scr, "CLICK A CARD OR PRESS 1 / 2 / 3   •   NO CHOICE SKIPS", 16, UI["secondary"],
+                  (W // 2, sy(572)), "center")
         if self.shop_msg_t > 0:
-            draw_text(scr, self.shop_msg, 30, UI["danger"], (W // 2, sy(512)), "center")
+            draw_text(scr, self.shop_msg, 28, UI["danger"], (W // 2, sy(512)), "center")
 
     def draw_title(self, scr):
         scr.fill(UI["background"])
@@ -6372,7 +6556,27 @@ class Game:
         if self.edge_flash_t > 0 and not self.settings["reduce_flashes"]:
             k = clamp(self.edge_flash_t / 0.48, 0.0, 1.0) * self.settings["flash"]
             col = shade(self.edge_flash_c, k * 0.75)
-            pygame.draw.rect(scr, col, (0, 0, W, H), max(1, int(4 * k)))
+            thickness = max(1, int(4 * k))
+            ang = getattr(self, "edge_flash_dir", None)
+            if ang is None:
+                pygame.draw.rect(scr, col, (0, 0, W, H), thickness)
+            else:
+                # directional damage indicator: the band on the attacker's side glows hardest
+                ux, uy = math.cos(ang), math.sin(ang)
+                for comp, side in ((ux, "r"), (-ux, "l"), (uy, "b"), (-uy, "t")):
+                    w = clamp(comp, 0.0, 1.0)
+                    if w <= 0.05:
+                        continue
+                    bw = max(2, int(thickness * (0.5 + 2.5 * w)))
+                    band = shade(col, 0.35 + 0.65 * w)
+                    if side == "r":
+                        pygame.draw.rect(scr, band, (W - bw, 0, bw, H))
+                    elif side == "l":
+                        pygame.draw.rect(scr, band, (0, 0, bw, H))
+                    elif side == "b":
+                        pygame.draw.rect(scr, band, (0, H - bw, W, bw))
+                    else:
+                        pygame.draw.rect(scr, band, (0, 0, W, bw))
         if self.state == TITLE:
             self.draw_title(scr)
         else:
