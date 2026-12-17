@@ -315,6 +315,12 @@ BUILT / FIXED (2026-12-16)
   - Added test_input.py (10 checks): drives polled keyboard/mouse through the real loop with no auto-kill and no healing — ENTER starts a run, best-play bot clears wave 1 < 45 s and survives, held fire produces bullets, WASD/diagonal/30-vs-60-FPS distance, real SPACE keydown dashes, invulnerable player never enters solids or leaves bounds in all 5 arenas, enemies path around a wall to the player, a still player in a swarm dies into DEAD. All 14 suites pass; 40-enemy profile 7.65 ms mean / 8.82 p95; post-fix bot clears waves 1-4 (12-26 s each) and dies to the wave-5 Echo boss. Visible window and browser NOT RUN.
 ================================================================================
 
+--- ENTRY 57 : S6 passives and Mine Layer --------------------------------------
+BUILT (2026-12-17)
+  - Four stacking passive shop cards (PASSIVES_ENABLED, PASSIVE_MAX=2 each, pool-filtered at cap via card_available): RESONANCE (ghost shots +50%/stack), PHASE DASH (dash damages enemies passed through, once per enemy per dash via p.dash_hit), MOMENTUM (+6%/stack fire rate while moving), SECOND WIND (survives one fatal hit per stack at 35% HP with 1.2 s invulnerability); HUD badge row (RS/PD/MM/SW) above the dash panel.
+  - New monster MINE LAYER (minelayer, cost 3, wave 6+, anti-camp Director weight): ENEMY_DEFS/drawers/names/detect/F10 registered, draw_variant dome silhouette, _bh_minelayer keeps 210-320 px and deploys a Mine every 2.6 s; Mine (MAX_MINES=24) arms 0.7 s, blinks, explodes at 6 s fuse or on player proximity via the LOS-gated blast (92 px, 22 player / 26 enemy); mines cleared on wave clear, shop open and F9.
+  - test_auto_s6.py: 12 checks (cards+caps+pool filter, second-wind survive-then-die, momentum only while moving with exact cooldowns, phase-dash once-per-enemy per dash x2 dashes, resonance ghost dmg 0.5->1.0x, HUD badges, minelayer registration incl. build_wave, deploy+cap+draw, proximity blast, fuse blast vs stunned brute, clears). All 20 suites OK; profile 7.85 ms mean / 8.82 p95 (headless, 40 enemies).
+
 --- ENTRY 56 : S5 Ricochet Rifle ----------------------------------------------
 BUILT (2026-12-17)
   - Audited existing weapons (pistol/scatter/beam/arc/railgun all data-driven and tested); added ONE new weapon: ricochet dict in WEAPONS (cooldown .55, dmg 9, speed 760, bounces=2, magenta), appended to WEAPON_ORDER, shop card (base 16) and a shoot_ricochet SoundBank spec.
@@ -462,6 +468,7 @@ MAX_PICKUPS = 90
 MAX_TEXTS = 30
 MAX_OBSTACLES = 18
 MAX_DECALS = 48
+MAX_MINES = 24
 HAZARD_DPS = 12.0
 
 # --- S1 collision model -------------------------------------------------------
@@ -489,6 +496,8 @@ ECHO_ABILITY_WINDOW = 4.0     # seconds of recorded movement replayed
 ECHO_ABILITY_CD = 12.0        # cooldown between casts
 ECHO_GHOST_DMG = 0.5          # ghost shots deal 50% of the weapon's damage
 ECHO_GHOST_TAUNT = 3.0        # seconds the ghost pulls nearby lost enemies
+PASSIVES_ENABLED = True       # S6: shop passive cards (stacking passives)
+PASSIVE_MAX = {"resonance": 2, "phase_dash": 2, "momentum": 2, "second_wind": 2}
 NAME_MAX = 12
 PLAYER_NAME_STORAGE_KEY = "last_echo_player_name_v1"
 PLAYER_ID_STORAGE_KEY = "last_echo_player_id_v1"
@@ -855,6 +864,7 @@ ENEMY_DEFS = {
     "sniper": dict(hp=30.0, speed=0.60 * BAL_PLAYER_SPEED, radius=14, hh=23, damage=0, points=55, coins=3, extra_coin=0.1, heart=0.06, kb=0.7),
     "architect": dict(hp=620.0, speed=68.0, radius=30, hh=40, damage=18, points=900, coins=12, extra_coin=0.0, heart=1.0, kb=0.12),
     "ravager": dict(hp=44.0, speed=1.05 * BAL_PLAYER_SPEED, radius=15, hh=18, damage=12, points=40, coins=2, extra_coin=0.12, heart=0.06, kb=0.6),
+    "minelayer": dict(hp=38.0, speed=0.62 * BAL_PLAYER_SPEED, radius=14, hh=16, damage=0, points=50, coins=3, extra_coin=0.1, heart=0.06, kb=0.6),
 }
 
 # S3 shared enemy state enum (est), with per-kind detection ranges and display names.
@@ -862,23 +872,23 @@ EST_IDLE, EST_DETECT, EST_PURSUE, EST_ATTACK, EST_REPOS, EST_STUN, EST_DEAD = ra
 EST_NAMES = ("IDLE_SEARCH", "DETECTING", "PURSUING", "ATTACKING", "REPOSITIONING", "STUNNED", "DEAD")
 ENEMY_DETECT = {"crawler": 520.0, "brute": 560.0, "spitter": 620.0, "bomber": 700.0,
                 "splitter": 520.0, "shielder": 520.0, "phantom": 620.0, "sniper": 780.0,
-                "ravager": 560.0}
+                "ravager": 560.0, "minelayer": 600.0}
 ENEMY_NAMES = {"crawler": "STALKER", "brute": "BRUTE", "spitter": "RANGER", "bomber": "BOMBER",
                "splitter": "SPLITTER", "shielder": "SHIELDER", "phantom": "PHANTOM",
                "sniper": "MARKSMAN", "echo": "THE ECHO", "architect": "THE ARCHITECT",
-               "ravager": "RAVAGER"}
+               "ravager": "RAVAGER", "minelayer": "MINE LAYER"}
 
 # Debug monster viewer (F10): spawn order shown in the panel.
 # MUST be False for any public/release build: dev-only cheat (spawns + invulnerability).
 MONSTER_VIEWER_ENABLED = True
 VIEWER_KINDS = ("crawler", "brute", "spitter", "bomber", "splitter", "shielder",
-                "phantom", "sniper", "ravager", "echo", "architect")
+                "phantom", "sniper", "ravager", "minelayer", "echo", "architect")
 
 # Display names for the HUD and field guide; ids stay stable for tests and balance.
 ENEMY_NAMES = {"crawler": "STALKER", "brute": "BRUTE", "spitter": "RANGER",
                "sniper": "MARKSMAN", "phantom": "PHANTOM", "bomber": "BOMBER",
                "splitter": "SPLITTER", "shielder": "SHIELDER", "echo": "THE ECHO",
-               "architect": "THE ARCHITECT", "ravager": "RAVAGER"}
+               "architect": "THE ARCHITECT", "ravager": "RAVAGER", "minelayer": "MINE LAYER"}
 
 
 # Architect attack table (S5). Damage 12-24 per hit; telegraphs >= 0.6 s (>= 0.45 s in P3).
@@ -926,6 +936,10 @@ CARDS = [
     dict(id="ricochet", weapon="ricochet", name="RICOCHET", desc="Bolts bounce off walls twice", base=16, color=(255, 120, 210)),
     dict(id="dash_blast", name="DASH BLAST", desc="Dashes damage nearby hostiles", base=16, color=(255, 105, 90)),
     dict(id="dash_charge", name="DASH CHARGE", desc="Store a second dash charge", base=18, color=(90, 205, 255)),
+    dict(id="resonance", name="RESONANCE", desc="Echo ghost shots +50% damage", base=14, color=(150, 100, 255), passive=True),
+    dict(id="phase_dash", name="PHASE DASH", desc="Dash damages enemies you pass through", base=15, color=(90, 205, 255), passive=True),
+    dict(id="momentum", name="MOMENTUM", desc="+6% fire rate while moving (per stack)", base=12, color=(255, 200, 60), passive=True),
+    dict(id="second_wind", name="SECOND WIND", desc="Survive one fatal hit per stack", base=20, color=(90, 220, 140), passive=True),
 ]
 
 
@@ -956,10 +970,24 @@ def _fx_dash_charge(p):
     p.dash_max_charges=2
     p.dash_charges=min(2,p.dash_charges+1)
 
+def _fx_resonance(p):
+    p.echo_resonance = min(PASSIVE_MAX["resonance"], p.echo_resonance + 1)
+
+def _fx_phase_dash(p):
+    p.phase_dash = min(PASSIVE_MAX["phase_dash"], p.phase_dash + 1)
+
+def _fx_momentum(p):
+    p.momentum = min(PASSIVE_MAX["momentum"], p.momentum + 1)
+
+def _fx_second_wind(p):
+    p.second_wind = min(PASSIVE_MAX["second_wind"], p.second_wind + 1)
+
 
 CARD_EFFECTS = {"heal": _fx_heal, "maxhp": _fx_maxhp, "shield": _fx_shield,
                 "damage": _fx_damage, "rate": _fx_rate,
-                "dash_blast":_fx_dash_blast,"dash_charge":_fx_dash_charge}
+                "dash_blast":_fx_dash_blast,"dash_charge":_fx_dash_charge,
+                "resonance":_fx_resonance,"phase_dash":_fx_phase_dash,
+                "momentum":_fx_momentum,"second_wind":_fx_second_wind}
 
 
 # --------------------------------------------------------------- leaderboard
@@ -1944,7 +1972,7 @@ def draw_brute(surf, e, x, y, t):
 
 
 def draw_variant(surf, e, x, y, t):
-    colors = {"splitter": (255, 75, 190), "shielder": (75, 180, 255), "phantom": (175, 95, 255), "sniper": (255, 95, 95)}
+    colors = {"splitter": (255, 75, 190), "shielder": (75, 180, 255), "phantom": (175, 95, 255), "sniper": (255, 95, 95), "minelayer": (255, 150, 70)}
     c = mix(colors[e.kind], WHITE, clamp(e.flash / 0.22, 0, 1))
     draw_shadow(surf, x, y, e.r * 2.5, e.r * 0.8)
     draw_glow(surf, x, y - e.hh, c, e.r + 10)
@@ -2014,7 +2042,40 @@ def draw_ravager(surf, e, x, y, t):
         pygame.draw.rect(surf, c, (x - ww // 2, yy, int(ww * clamp(e.hp / e.maxhp, 0, 1)), 3))
 
 
-ENEMY_DRAWERS = {"crawler": draw_crawler, "brute": draw_brute, "spitter": draw_special, "bomber": draw_special, "echo": draw_special, "splitter": draw_variant, "shielder": draw_variant, "phantom": draw_variant, "sniper": draw_variant, "architect": draw_architect, "ravager": draw_ravager}
+ENEMY_DRAWERS = {"crawler": draw_crawler, "brute": draw_brute, "spitter": draw_special, "bomber": draw_special, "echo": draw_special, "splitter": draw_variant, "shielder": draw_variant, "phantom": draw_variant, "sniper": draw_variant, "architect": draw_architect, "ravager": draw_ravager, "minelayer": draw_variant}
+
+
+class Mine:
+    """Visible timed area-denial mine deployed by the MINE LAYER (S6)."""
+    R = 9
+
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+        self.fuse, self.arm_t = 6.0, 0.7
+        self.dead = False
+
+    def update(self, dt, game):
+        self.arm_t -= dt
+        self.fuse -= dt
+        p = game.player
+        if self.arm_t <= 0 and p.alive and not p.invincible:
+            if math.hypot(p.x - self.x, p.y - self.y) < 26.0:
+                self.explode(game)
+                return
+        if self.fuse <= 0:
+            self.explode(game)
+
+    def explode(self, game):
+        self.dead = True
+        game.blast(self.x, self.y, 92, 26, (255, 120, 45), hits_player_damage=22, cue="barrel")
+
+    def draw(self, surf, t):
+        blink = 0.5 + 0.5 * math.sin(t * (10.0 if self.arm_t > 0 else 5.0))
+        draw_shadow(surf, self.x, self.y + 1, 16, 5, 60)
+        pygame.draw.circle(surf, (40, 24, 30), (int(self.x), int(self.y)), self.R)
+        col = mix((255, 92, 58), (255, 200, 120), blink)
+        pygame.draw.circle(surf, col, (int(self.x), int(self.y)), self.R, 2)
+        pygame.draw.circle(surf, col, (int(self.x), int(self.y)), 3)
 
 
 class Enemy:
@@ -2451,6 +2512,22 @@ class Enemy:
                 self.state = "walk"
             return -nx, -ny, sp
         return wx, wy, sp
+
+    def _bh_minelayer(self, dt, game, p, dist, nx, ny, wx, wy, sp):
+        if self.est == EST_STUN:
+            return wx, wy, 0.0
+        self.mine_cd = getattr(self, "mine_cd", random.uniform(1.2, 2.2)) - dt
+        if self.mine_cd <= 0 and dist < 460.0 and len(game.mines) < MAX_MINES:
+            game.mines.append(Mine(self.x, self.y))
+            game.burst(self.x, self.y, 8, (255, 150, 70), 6, 90, 2, 220, True, 0.3)
+            self.set_est(game, EST_ATTACK)
+            self.mine_cd = 2.6
+        if dist < 210.0:
+            self.set_est(game, EST_REPOS)
+            return -nx, -ny, sp
+        if dist > 320.0:
+            return nx, ny, sp
+        return -math.sin(math.atan2(ny, nx)), math.cos(math.atan2(ny, nx)), sp * 0.8
 
     def _bh_echo(self, dt, game, p, dist, nx, ny, wx, wy, sp):
         history = game.history
@@ -2945,6 +3022,11 @@ class Player:
         self.dash_max_charges = self.dash_charges = 1
         self.dash_reload = 0.0
         self.dash_blast = False
+        self.echo_resonance = 0
+        self.phase_dash = 0
+        self.momentum = 0
+        self.second_wind = 0
+        self.dash_hit = set()
         self.magnet_t = 0.0
         self.overcharge_t = 0.0
         self.dvx = self.dvy = 0.0
@@ -4067,6 +4149,7 @@ class Game:
     def reset_world(self):
         self.enemies, self.bullets, self.pickups = [], [], []
         self.eshots, self.rings, self.beams = [], [], []
+        self.mines = []
         self.particles, self.texts, self.markers = [], [], []
         self.decals = []
         self.spawn_queue = []
@@ -4134,7 +4217,8 @@ class Game:
         #  3 + RANGER pressure     7 + PHANTOM blink flanks     11 + MARKSMAN LOS lanes
         #  4 + RAVAGER flanks      8 + SHIELDER, elites begin   12 full recombination
         # Step 5 costs/first waves: STALKER 1 @1, RANGER 2 @3, RAVAGER 2 @4, BRUTE 4 @6,
-        # PHANTOM 3 @7; derived: BOMBER 2 @5, SPLITTER 2 @6, SHIELDER 4 @8, MARKSMAN 3 @11.
+        # PHANTOM 3 @7; derived: BOMBER 2 @5, SPLITTER 2 @6, SHIELDER 4 @8, MARKSMAN 3 @11,
+# MINE LAYER 3 @6 (S6: visible timed mines punish camping; anti-camp Director weight).
         pool = [("crawler", 1, 1.8 if "gap" in self.plan_note else 1.0), ("brute", 4, 0.55 if w >= 6 else 0.0)]
         if w >= 3:
             pool.append(("spitter", 2, 0.9 if "camp" in self.plan_note else 0.45))
@@ -4143,6 +4227,7 @@ class Game:
         if w >= 4: pool.append(("ravager",2,0.8 if "gap" in self.plan_note else 0.5))
         if w >= 6: pool.append(("splitter",2,1.1 if "gap" in self.plan_note else 0.55))
         if w >= 8: pool.append(("shielder",4,0.95 if "dash" in self.plan_note else 0.35))
+        if w >= 6: pool.append(("minelayer",3,0.9 if "camp" in self.plan_note else 0.4))
         if w >= 7: pool.append(("phantom",3,0.9 if "dash" in self.plan_note else 0.4))
         if w >= 11: pool.append(("sniper",3,0.9 if "camp" in self.plan_note else 0.4))
         while budget > 0 and len(q) < MAX_ENEMIES:
@@ -4236,6 +4321,7 @@ class Game:
                 self.enemies = []
                 self.bullets = []
                 self.eshots = []
+                self.mines = []
                 self.pickups = []
                 self.dynamic_hazards = []
                 self.boss_ref = None
@@ -4623,6 +4709,7 @@ class Game:
         d = math.hypot(dx, dy) or 1
         p.dvx, p.dvy = dx / d, dy / d
         p.dash_t, p.dash_inv = DASH_TIME, DASH_INV
+        p.dash_hit.clear()
         p.dash_charges=max(0,p.dash_charges-1)
         if p.dash_charges<p.dash_max_charges and p.dash_reload<=0:p.dash_reload=DASH_CD
         p.dash_cd=p.dash_reload
@@ -4674,6 +4761,8 @@ class Game:
             return self.player.weapons.get(card["weapon"], 0) < WEAPON_MAX_LEVEL
         if card["id"]=="dash_blast":return not self.player.dash_blast
         if card["id"]=="dash_charge":return self.player.dash_max_charges<2
+        if card.get("passive"):
+            return PASSIVES_ENABLED and getattr(self.player, card["id"], 0) < PASSIVE_MAX[card["id"]]
         return True
 
     def card_info(self, card):
@@ -4823,7 +4912,9 @@ class Game:
                 self.bullets.append(bu)
         if ECHO_ABILITY_ENABLED:
             self.echo_records.append((self.t, p.x, p.y, p.aim, p.weapon))
-        p.cool = w["cooldown"] / (p.rate_mult * (1.75 if p.overcharge_t > 0 else 1.0))
+        p.cool = w["cooldown"] / (p.rate_mult
+                                  * (1.0 + (PASSIVES_ENABLED and p.momentum and p.moving and 0.06 * p.momentum or 0.0))
+                                  * (1.75 if p.overcharge_t > 0 else 1.0))
         p.muzzle = 0.09 if p.weapon == "beam" else 0.075
         p.muzzle_color = w["color"]
         self.sounds.play("shoot_" + p.weapon)
@@ -4865,6 +4956,14 @@ class Game:
         p.kx += (p.x - fromx) / d * 220
         p.ky += (p.y - fromy) / d * 220
         self.burst(p.x, p.y, 20, (255, 70, 90), 14, 200, 3, 500, True, 0.5)
+        if p.hp <= 0 and PASSIVES_ENABLED and getattr(p, "second_wind", 0) > 0 and p.alive:
+            p.second_wind -= 1
+            p.hp = max(1.0, p.max_hp * 0.35)
+            p.inv = max(p.inv, 1.2)
+            self.add_text(p.x, p.y - 70, "SECOND WIND", (90, 220, 140), 24)
+            self.rings.append([p.x, p.y, 0.0, 0.4, 70, (90, 220, 140)])
+            self.sounds.play("pickup_shield")
+            return
         if p.hp <= 0:
             p.hp = 0
             p.alive = False
@@ -5567,6 +5666,10 @@ class Game:
             if not s.dead:
                 s.update(dt, self)
         self.eshots = [s for s in self.eshots if not s.dead]
+        for m in self.mines:
+            if not m.dead:
+                m.update(dt, self)
+        self.mines = [m for m in self.mines if not m.dead]
         self.vent_t = getattr(self, "vent_t", 0.0) - dt
         if self.vent_t <= 0.0 and len(self.particles) < MAX_PARTICLES - 6 and self.fx_quality > 0.35:
             self.vent_t = 0.3
@@ -5713,6 +5816,16 @@ class Game:
         if p.dash_t > 0:
             p.dash_t -= dt
             vx, vy = p.dvx * DASH_SPEED, p.dvy * DASH_SPEED
+            if PASSIVES_ENABLED and p.phase_dash > 0:
+                for e in self.enemies:
+                    if e.dead or id(e) in p.dash_hit:
+                        continue
+                    if math.hypot(e.x - p.x, e.y - p.y) < e.r + p.R + 8:
+                        p.dash_hit.add(id(e))
+                        dx, dy = e.x - p.x, e.y - p.y
+                        den = math.hypot(dx, dy) or 1
+                        self.hit_enemy(e, 14 * p.phase_dash, dx / den, dy / den)
+                        self.burst(e.x, e.y, 12, (90, 205, 255), 6, 160, 2, 320, True, 0.3)
             p.mvx, p.mvy = p.dvx * PLAYER_SPEED, p.dvy * PLAYER_SPEED  # carry run speed out of the dash
             p.trail_t -= dt
             if p.trail_t <= 0:
@@ -5819,6 +5932,7 @@ class Game:
         self.phase, self.phase_t = "clear", 3.0
         self.director.end_wave()
         self.eshots.clear()
+        self.mines.clear()
         self._telemetry("cleared", "")
         self.sounds.play("wave_clear")
         self.burst(self.player.x, self.player.y, 20, GOLD, 30, 260, 3, 300, True, 0.7)
@@ -5838,6 +5952,7 @@ class Game:
         self.pickups = []
         self.bullets = []
         self.eshots = []
+        self.mines = []
         self.beams = []
         self.shop_msg = ""
 
@@ -5871,7 +5986,7 @@ class Game:
             return  # wall hugged at record time: no shot through the wall now
         pale = mix(w["color"], (150, 210, 255), 0.45)
         self.bullets.append(Bullet(mx, my, ux * w["speed"], uy * w["speed"],
-                                   w["life"] * 0.8, w["damage"] * ECHO_GHOST_DMG, pale, 0))
+                                   w["life"] * 0.8, w["damage"] * ECHO_GHOST_DMG * (1.0 + 0.5 * getattr(self.player, "echo_resonance", 0)), pale, 0))
         self.burst(mx, my, BULLET_Z, pale, 3, 140, 2, 220, True, 0.18)
 
     def echo_taunt(self, g):
@@ -6097,7 +6212,7 @@ class Game:
             col = shade(r[5], 1 - k)
             pygame.draw.circle(cv, col, (int(r[0]), int(r[1])), rad, 3)
             draw_glow(cv, r[0], r[1], shade(r[5], 0.6 * (1 - k)), max(10, rad))
-        items = [(o.y, 1, o) for o in (list(self.pickups) + self.bullets + self.eshots + self.enemies)]
+        items = [(o.y, 1, o) for o in (list(self.pickups) + self.bullets + self.eshots + self.mines + self.enemies)]
         if self.player.alive or self.state == TITLE:
             items.append((self.player.y, 1, self.player))
         for ob in self.obstacles:
@@ -6269,6 +6384,18 @@ class Game:
                 pygame.draw.rect(scr, ecol, (erect.x + 10, erect.y + 26, int((erect.w - 20) * efrac), 9), border_radius=4)
             if self.echo_ghost is not None:
                 draw_text(scr, "ACTIVE", 13, UI["cyan"], (erect.centerx, erect.y + sy(39)), "center")
+        if PASSIVES_ENABLED:
+            badges = [("RS", p.echo_resonance, (150, 100, 255)), ("PD", p.phase_dash, (90, 205, 255)),
+                      ("MM", p.momentum, (255, 200, 60)), ("SW", p.second_wind, (90, 220, 140))]
+            bx = drect.x
+            for label, stacks, col in badges:
+                if stacks <= 0:
+                    continue
+                brect = pygame.Rect(bx, drect.y - sy(24), sx(44), sy(20))
+                pygame.draw.rect(scr, UI["surface"], brect, border_radius=4)
+                pygame.draw.rect(scr, col, brect, 1, border_radius=4)
+                draw_text(scr, "%s%d" % (label, stacks), 12, col, (brect.centerx, brect.centery), "center")
+                bx = brect.right + sx(6)
         if self.bonus_text:
             draw_text(scr, self.bonus_text, 30, GOLD, (W // 2, sy(96)), "center")
         b = self.boss_ref

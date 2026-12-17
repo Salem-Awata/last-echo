@@ -12,6 +12,7 @@ Session start: 2026-12-17T06:04Z. Base HEAD: ec2a24c (vibe/aim-speed-wheel-73bcf
 | S3 combat feel | COMPLETE | auto/s1-stabilize (same stage branch) | see log | tested |
 | S4 Echo ability | COMPLETE | auto/s1-stabilize (same stage branch) | see log | tested |
 | S5 weapons | COMPLETE | auto/s1-stabilize (same stage branch) | see log | tested |
+| S6 passives+monsters | COMPLETE | auto/s1-stabilize (same stage branch) | see log | tested |
 
 ## S0 audit (06:04-06:06Z)
 
@@ -77,3 +78,9 @@ blocked (HTTP 403): "seen"/"played" labels are not claimable this session.
 - test_auto_s5.py 8 checks; test_b weapon-order count updated 5->6 (deliberate, strengthened with ricochet asserts); all 18 suites OK.
 - Profile (headless, 40 enemies): 7.88 ms mean / 8.61 p95 (S4 was 7.77/8.70 - within noise).
 - NOT RUN: visible-window play, browser. Next: S6 passives+monsters (could), then S8/S9 (must).
+
+## S6 passives + monsters (COMPLETE, tested)
+- Passives: Resonance / Phase Dash / Momentum / Second Wind (PASSIVES_ENABLED, PASSIVE_MAX 2, pool-filtered at cap); gameplay hooks verified by test; HUD badge row.
+- Monster: MINE LAYER (wave 6+, anti-camp) + Mine entity (MAX_MINES 24, LOS-gated blast, blink telegraph); Mimic/Repair Drone NOT added (spec allows at most two; one is enough for this stage).
+- test_auto_s6.py 12 checks; all 20 suites OK; profile 7.85/8.82 ms (headless 40 enemies).
+- NOT RUN: visible window, browser. Next: S7 seeded arenas (could) then S8/S9 (must). S7 likely SKIPPED for time; S8/S9 prioritized.
