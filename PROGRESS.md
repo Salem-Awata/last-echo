@@ -7,7 +7,8 @@ Session start: 2026-12-17T06:04Z. Base HEAD: ec2a24c (vibe/aim-speed-wheel-73bcf
 | Stage | Status | Branch | Commit | Verification |
 |---|---|---|---|---|
 | S0 audit | COMPLETE | auto/s1-stabilize | (this) | tested |
-| S1 stabilize | COMPLETE | auto/s1-stabilize | (this) | tested (no display: cannot claim played/seen) |
+| S1 stabilize | COMPLETE | auto/s1-stabilize | ec2a24c+ | tested (no display: cannot claim played/seen) |
+| S2 UI system | COMPLETE | auto/s1-stabilize (same stage branch) | see log | tested (screenshots committed, not viewable) |
 
 ## S0 audit (06:04-06:06Z)
 
@@ -38,3 +39,15 @@ blocked (HTTP 403): "seen"/"played" labels are not claimable this session.
   1-22 and all arenas (no crash/NaN/OOB/wall penetration/stall, caps hold).
 - Result: all 5 tests pass on the first full run; no game code changes needed.
 - Enemy speed caps + HUD ENEMIES counting already covered by test_input.
+
+## S2 UI system (06:14-06:24Z)
+
+- Spec palette + PAD/GAP/RADIUS applied to ui_panel/ui_button; GOLD = reward.
+- Shop = mockup A3 with one shop_card_rect(i) for draw AND click; mouse buy +
+  hover selection added (was keyboard-only); unaffordable click refuses with a
+  message; hover lift stays on screen.
+- test_auto_s2.py: 13 checks, all pass; regression input/b/stage_bc/release/
+  r/s5/s7 OK. Screenshots audit/27_shop_s2.png, 28_pause_s2.png (committed,
+  not viewable in this session).
+- Not checkable here: real small-window and fullscreen rendering (no display);
+  rect families are verified at logical 1280x720 and scale-proportional.

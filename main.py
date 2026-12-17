@@ -315,6 +315,12 @@ BUILT / FIXED (2026-12-16)
   - Added test_input.py (10 checks): drives polled keyboard/mouse through the real loop with no auto-kill and no healing — ENTER starts a run, best-play bot clears wave 1 < 45 s and survives, held fire produces bullets, WASD/diagonal/30-vs-60-FPS distance, real SPACE keydown dashes, invulnerable player never enters solids or leaves bounds in all 5 arenas, enemies path around a wall to the player, a still player in a swarm dies into DEAD. All 14 suites pass; 40-enemy profile 7.65 ms mean / 8.82 p95; post-fix bot clears waves 1-4 (12-26 s each) and dies to the wave-5 Echo boss. Visible window and browser NOT RUN.
 ================================================================================
 
+--- ENTRY 53 : S2 UI design system ------------------------------------------
+BUILT (2026-12-17)
+  - Palette unified to the session spec (bg 10,16,28 / panel 18,28,46 / line 52,78,110 / player cyan 40,215,240 / reward 255,205,70 / danger 255,92,58 / ok 90,220,140) with shared PAD/GAP/RADIUS=16/10/8 now used by ui_panel and ui_button; GOLD is the single reward color.
+  - Shop rebuilt to mockup A3: ARMORY header, diamond coins, one shop_card_rect(i) source shared by drawing AND clicking, mouse click buys (affordable) or refuses with a message, hover moves the selection with lift + CLICK OR [n] TO BUY / TOO EXPENSIVE hints, rarity strip, key badge, weapon/passive icon, up to 3 effect lines, pill price with affordability border.
+  - test_auto_s2.py: 13 checks (3 card rects no-overlap/on-screen, click buy advances the wave and costs coins, unaffordable click refuses, hover selection, [2] buys, pause 5 buttons no-overlap and all clickable paths RESUME/SETTINGS+ESC/QUIT verified, title rects no-overlap, all screens draw). Regression: input/b/stage_bc/release/r/s5/s7 all OK. Screenshots audit/27_shop_s2.png + 28_pause_s2.png committed (not viewed; analysis 403).
+
 --- ENTRY 52 : Stage 1 HUD rebuild, aim-line origin, separation --------------
 BUILT / FIXED (2026-12-17)
   - HUD rebuilt to mockups/A1_hud.png: INTEGRITY panel top-left (green bar, red damage trail, segment ticks, shield meter), WAVE + live ENEMIES count + labeled 14-segment progress bar top-center, SCORE/STREAK/coins-in-one-panel top-right (yellow diamond), weapon card bottom-right (name+MK, AMMO INF, cooldown ring, numbered slots showing owned weapons, name auto-shrinks so PISTOL MK3 / RAILGUN MK3 always fit), DASH (with its bound key) and RAIL HOLD LMB bottom-left; pulsing cyan ground ring under the Warden.
@@ -541,16 +547,18 @@ def save_user_settings(settings):
 
 CYAN = (0, 235, 255)
 MAGENTA = (255, 40, 160)
-GOLD = (255, 210, 60)
+GOLD = (255, 205, 70)
 WHITE = (255, 255, 255)
 # Interface tokens are separate from arena, weapon, hazard and enemy colors.
 UI = {
-    "background": (8, 12, 22), "surface": (17, 26, 43),
-    "raised": (24, 36, 58), "border": (43, 64, 89),
-    "text": (237, 244, 255), "secondary": (145, 163, 186),
-    "cyan": (34, 221, 242), "amber": (255, 196, 92), "danger": (245, 104, 128),
+    "background": (10, 16, 28), "surface": (18, 28, 46),
+    "raised": (26, 40, 62), "border": (52, 78, 110),
+    "text": (235, 242, 250), "secondary": (130, 150, 175),
+    "cyan": (40, 215, 240), "amber": (255, 140, 60), "danger": (255, 92, 58),
+    "ok": (90, 220, 140),
 }
 UI_SPACE = (4, 8, 12, 16, 24, 32)
+PAD, GAP, RADIUS = 16, 10, 8  # shared UI layout constants (S2 design system)
 CROSSHAIR_COLORS = (CYAN, (255, 220, 80), (255, 100, 170), WHITE)
 
 TITLE, PLAY, DEAD = "title", "play", "dead"
@@ -724,9 +732,9 @@ def draw_text(surf, s, size, color, pos, anchor="topleft", shadow=True):
 
 
 def ui_panel(surf, rect, raised=False, selected=False):
-    pygame.draw.rect(surf, UI["surface"], rect, border_radius=10)
+    pygame.draw.rect(surf, UI["surface"], rect, border_radius=RADIUS)
     pygame.draw.rect(surf, UI["cyan"] if selected else UI["border"], rect,
-                     2 if selected else 1, border_radius=10)
+                     2 if selected else 1, border_radius=RADIUS)
 
 
 def ui_button(surf, rect, label, selected=False, primary=False, size=27, hover=False, pressed=False):
@@ -738,8 +746,8 @@ def ui_button(surf, rect, label, selected=False, primary=False, size=27, hover=F
         border = (90, 150, 190)
     if pressed and hover:
         fill = mix(UI["raised"], (0, 0, 0), 0.35)
-    pygame.draw.rect(surf, fill, rect, border_radius=8)
-    pygame.draw.rect(surf, border, rect, 2 if active else 1, border_radius=8)
+    pygame.draw.rect(surf, fill, rect, border_radius=RADIUS)
+    pygame.draw.rect(surf, border, rect, 2 if active else 1, border_radius=RADIUS)
     if selected:
         pygame.draw.rect(surf, UI["amber"], (rect.x + 7, rect.y + 7, 3, rect.h - 14), border_radius=2)
     ty = rect.centery + (2 if pressed and hover else 0)
@@ -4246,6 +4254,12 @@ class Game:
                         self.pause_selected = i
                         self.pause_action(i)
                         break
+            elif self.state == PLAY and self.phase == "shop" and not self.paused:
+                for i in range(len(self.cards)):
+                    if self.shop_card_rect(i).collidepoint(pos):
+                        self.shop_selected = i
+                        self.shop_pick(i)
+                        break
             elif self.state == DEAD and self.dead_t > 1.0:
                 self.new_run()
         elif e.type == pygame.MOUSEMOTION:
@@ -4261,6 +4275,10 @@ class Game:
                 for i, rect in enumerate(self.title_rects):
                     if rect.collidepoint(e.pos):
                         self.title_selected = i
+            elif self.state == PLAY and self.phase == "shop" and not self.paused:
+                for i in range(len(self.cards)):
+                    if self.shop_card_rect(i).collidepoint(e.pos):
+                        self.shop_selected = i
             elif self.state == PLAY and self.paused:
                 for i, rect in enumerate(self.pause_rects):
                     if rect.collidepoint(e.pos):
@@ -5729,6 +5747,13 @@ class Game:
         self.beams = []
         self.shop_msg = ""
 
+    def shop_card_rect(self, i):
+        """One rectangle source for drawing AND clicking a shop card (S2)."""
+        cw, gap = sx(300), sx(24)
+        total = 3 * cw + 2 * gap
+        x0 = W // 2 - total // 2
+        return pygame.Rect(x0 + i * (cw + gap), sy(170), cw, sy(330))
+
     def shop_pick(self, i):
         if self.phase != "shop" or i >= len(self.cards):
             return
@@ -6139,32 +6164,55 @@ class Game:
         draw_text(scr, "P RESUME   •   ARROWS/CLICK SELECT", 16, UI["secondary"], (W // 2, sy(540)), "center")
 
     def draw_shop(self, scr):
+        """Shop to mockup A3: rarity strip, key badge, icon, effect lines,
+        price pill with affordability, hover lift + BUY hint (S2 design)."""
         scr.blit(self.dim, (0, 0))
-        draw_text(scr, "UPGRADES", 54, UI["cyan"], (W // 2, sy(46)), "center")
-        draw_text(scr, "COINS %d" % self.player.coins, 26, GOLD, (W // 2, sy(96)), "center")
-        cw, gap = sx(250), sx(22)
-        total = 3 * cw + 2 * gap
-        x0 = W // 2 - total // 2
+        draw_text(scr, "ARMORY", 44, UI["text"], (W // 2, sy(40)), "center")
+        ccx, ccy = W // 2 - sx(34), sy(86)
+        pygame.draw.polygon(scr, GOLD, [(ccx, ccy - 10), (ccx + 8, ccy), (ccx, ccy + 10), (ccx - 8, ccy)])
+        draw_text(scr, "%d" % self.player.coins, 26, GOLD, (ccx + sx(16), ccy), "midleft")
+        draw_text(scr, "AUTO-SKIP %.1fs" % max(0.0, self.shop_t), 16, UI["secondary"], (W // 2, sy(118)), "center")
+        mx, my = self.mouse_pos
         for i, card in enumerate(self.cards):
             name, desc, price = self.card_info(card)
-            r = pygame.Rect(x0 + i * (cw + gap), sy(160), cw, sy(330))
-            ok = self.player.coins >= price
+            r = self.shop_card_rect(i)
+            hover = r.collidepoint((mx, my))
             sel = self.shop_selected == i
-            ui_panel(scr, r, raised=sel, selected=sel)
-            pygame.draw.rect(scr, card["color"], (r.x, r.y, r.w, 4), border_radius=2)
-            draw_text(scr, name, 30, UI["text"], (r.centerx, r.y + sy(46)), "center")
-            for li, line in enumerate(desc.split("\n")):
-                draw_text(scr, line, 17, UI["secondary"], (r.centerx, r.y + sy(100) + li * sy(24)), "center")
-            pygame.draw.rect(scr, UI["raised"], (r.x + sx(30), r.y + sy(220), r.w - sx(60), sy(50)), border_radius=8)
-            pygame.draw.circle(scr, GOLD, (r.x + sx(58), r.y + sy(245)), int(sy(9)))
-            draw_text(scr, "%d" % price, 26, GOLD if ok else UI["danger"], (r.x + sx(76), r.y + sy(246)), "midleft")
-            draw_text(scr, "[%d]" % (i + 1), 20, UI["secondary"], (r.x + 14, r.y + 10), "topleft")
+            ok = self.player.coins >= price
+            active = hover or sel
+            if active:
+                r = r.move(0, -10)
+            pygame.draw.rect(scr, UI["raised"] if active else UI["surface"], r, border_radius=RADIUS)
+            pygame.draw.rect(scr, UI["cyan"] if sel else (UI["border"] if ok else (80, 60, 60)),
+                             r, 3 if active else 1, border_radius=RADIUS)
+            pygame.draw.rect(scr, card["color"], (r.x + 6, r.y + 6, r.w - 12, 6), border_radius=2)
+            draw_text(scr, "[%d]" % (i + 1), 18, UI["secondary"], (r.x + 14, r.y + 24), "topleft")
+            draw_text(scr, name.upper(), 26, UI["text"], (r.centerx, r.y + sy(52)), "center")
+            icx, icy = r.centerx, r.y + sy(96)
+            if card.get("weapon"):
+                pygame.draw.line(scr, card["color"], (icx - 16, icy + 6), (icx + 16, icy - 6), 4)
+                pygame.draw.circle(scr, card["color"], (icx + 20, icy - 8), 4)
+            else:
+                pygame.draw.polygon(scr, card["color"], [(icx, icy - 12), (icx + 12, icy), (icx, icy + 12), (icx - 12, icy)], 2)
+            lines = desc.split("\n")[:3]
+            for li, line in enumerate(lines):
+                draw_text(scr, line, 17, UI["secondary"], (r.centerx, r.y + sy(140) + li * sy(26)), "center")
+            pr = pygame.Rect(r.centerx - sx(80), r.y + sy(258), sx(160), sy(44))
+            pygame.draw.rect(scr, (40, 52, 76) if ok else (48, 30, 30), pr, border_radius=pr.h // 2)
+            pygame.draw.rect(scr, GOLD if ok else UI["danger"], pr, 2, border_radius=pr.h // 2)
+            pygame.draw.polygon(scr, GOLD if ok else UI["danger"],
+                                [(pr.x + 16, pr.centery - 7), (pr.x + 25, pr.centery), (pr.x + 16, pr.centery + 7)])
+            draw_text(scr, "%d" % price, 24, GOLD if ok else UI["danger"], (pr.centerx + 6, pr.centery), "center")
+            if active and ok:
+                draw_text(scr, "CLICK OR [%d] TO BUY" % (i + 1), 15, UI["cyan"], (r.centerx, r.y + sy(316)), "center")
+            elif active:
+                draw_text(scr, "TOO EXPENSIVE", 15, UI["danger"], (r.centerx, r.y + sy(316)), "center")
         bw = sx(500)
-        ui_meter(scr, pygame.Rect(W // 2 - bw // 2, sy(540), bw, sy(8)), self.shop_t / SHOP_TIME)
-        draw_text(scr, "PRESS 1 / 2 / 3 TO BUY   •   NO CHOICE SKIPS   (%.1f)" % max(0, self.shop_t), 18, UI["secondary"],
-                  (W // 2, sy(575)), "center")
+        ui_meter(scr, pygame.Rect(W // 2 - bw // 2, sy(546), bw, sy(8)), self.shop_t / SHOP_TIME)
+        draw_text(scr, "CLICK A CARD OR PRESS 1 / 2 / 3   •   NO CHOICE SKIPS", 16, UI["secondary"],
+                  (W // 2, sy(572)), "center")
         if self.shop_msg_t > 0:
-            draw_text(scr, self.shop_msg, 30, UI["danger"], (W // 2, sy(512)), "center")
+            draw_text(scr, self.shop_msg, 28, UI["danger"], (W // 2, sy(512)), "center")
 
     def draw_title(self, scr):
         scr.fill(UI["background"])
